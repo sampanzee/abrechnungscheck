@@ -24,6 +24,8 @@ Unter **Tarifwerte** lassen sich neue Entgelttabellen (Stichtage), Zulagen, Vert
 
 ## Technik
 
-Reines HTML/JavaScript ohne Build. Bibliotheken: pdf.js (cdnjs) für die Vivendi-PDFs, tesseract.js (jsDelivr) mit deutschen Sprachdaten (`deu.traineddata`) für die Fotoerkennung. Beide werden beim ersten Gebrauch geladen und vom Service Worker für die Offline-Nutzung gespeichert.
+Reines HTML/JavaScript ohne Build. Bibliotheken: pdf.js (cdnjs) für die Vivendi-PDFs, tesseract.js (jsDelivr) mit deutschen Sprachdaten (`deu.traineddata`) für die Fotoerkennung. Der Service Worker legt beim Installieren alle App-Dateien und Bibliotheken auf dem Gerät ab; danach läuft die App komplett offline. Schrift: IBM Plex Mono (SIL Open Font License, `fonts/OFL.txt`).
+
+Updates: Neue Dateien auf `main` pushen und die Versionsnummer in `app.js` (`APP_VERSION`, `CHANGELOG`) und `sw.js` (`VERSION`) erhöhen. Die installierte App zeigt dann „Neue Version verfügbar“.
 
 Ohne Gewähr. Die Prüfung ersetzt keine Beratung durch Personalabteilung, Personalvertretung oder Marburger Bund.

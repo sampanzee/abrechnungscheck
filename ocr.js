@@ -1,7 +1,10 @@
 // Fotoerkennung der Gehaltsmitteilung im Browser: Bild aufbereiten, mit Tesseract lesen, Posten zuordnen (AbrOCR).
 (function (root) {
   "use strict";
+  // feste Adressen, damit der Offline-Speicher (sw.js) genau diese Dateien vorab ablegen kann
   const TESS_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+  const WORKER_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js";
+  const CORE_URL = "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1";
   let loading = null, worker = null;
   function loadScript(src) {
     return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("Texterkennung konnte nicht geladen werden. Beim ersten Mal ist eine Internetverbindung nötig.")); document.head.appendChild(s); });
@@ -12,6 +15,7 @@
     onStatus && onStatus("Texterkennung wird vorbereitet …");
     worker = await root.Tesseract.createWorker("deu", 1, {
       langPath: new URL("./", location.href).href, gzip: false, cacheMethod: "none",
+      workerPath: WORKER_URL, corePath: CORE_URL,
       logger: m => { if (onStatus && m.status === "recognizing text") onStatus(`Text wird gelesen … ${Math.round(m.progress * 100)} %`); }
     });
     await worker.setParameters({ tessedit_pageseg_mode: "4", preserve_interword_spaces: "1" });

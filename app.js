@@ -1,6 +1,6 @@
 // Abrechnungscheck – Oberfläche, Speicher, Einrichtung, Netto, Tarif-Editor, Fotoerkennung
 "use strict";
-const APP_VERSION = "1.5.0";
+const APP_VERSION = "1.6.0";
 const KEY = "abrcheck.app.v1";
 
 const DEF_SET = {
@@ -178,7 +178,8 @@ function buildSettings() {
     <p class="hint">Der Urlaubs- und Krankheitsaufschlag braucht die Zulagen der 3 Monate vor dem Urlaubsmonat. Fehlen dir diese Monate in der App, trag hier je Arbeitsmonat die Summe der Spalte „Vormonate“ ohne Schichtzulage, Zeitguthaben und Überstunden-Zuschlag ein.</p>
     <div id="ubList" class="inline">${ub.map(([k, v], i) => `<label class="f">Arbeitsmonat<input type="month" data-ub="k" data-i="${i}" value="${k}"></label><label class="f">Betrag €<input class="num" inputmode="decimal" data-ub="v" data-i="${i}" value="${esc(v)}"></label>`).join("")}</div>
     <div class="btns"><button type="button" class="sec small" id="ubAdd">Startwert hinzufügen</button>${ub.length ? `<button type="button" class="danger small" id="ubDel">Letzten entfernen</button>` : ""}</div>
-    <div class="btns"><button type="button" class="sec" id="setWizard">Einrichtung erneut durchgehen</button></div>`;
+    <div class="btns"><button type="button" class="sec" id="setWizard">Einrichtung erneut durchgehen</button></div>
+    <p class="hint"><b>Offline:</b> <span id="offlineState">${offlineTxt()}</span></p>`;
   $("setShort").textContent = `${S.set.grp} · Stufe ${S.set.stf} · ${de(+S.set.woStd)} Std`;
 }
 $("setBody").addEventListener("change", e => {
@@ -213,11 +214,11 @@ function buildAbr() {
   $("nefSammeln").checked = nefSammelnOf(S.cur);
   $("nefEinsaetze").value = S.months[S.cur].nefEinsaetze ?? "";
   $("nefBox").hidden = !(vivOf(S.cur) || { tage: [] }).tage.some(t => /^NEF/.test(t.ist || "")) && !S.months[S.cur].nefEinsaetze && S.months[S.cur].nefSammeln == null;
-  for (const k of ["netLfd", "netVor", "nnlL", "nnlV"]) $(k).value = (abr[k] || {}).b || "";
+  for (const k of ["netLfd", "netVor", "nnlL", "nnlV", "bruLfd", "bruVor"]) $(k).value = (abr[k] || {}).b || "";
 }
 function readAbr() {
   const abr = {};
-  for (const k of ["netLfd", "netVor", "nnlL", "nnlV"]) abr[k] = { b: $(k).value };
+  for (const k of ["netLfd", "netVor", "nnlL", "nnlV", "bruLfd", "bruVor"]) abr[k] = { b: $(k).value };
   for (const p of POSTEN) { const m = $("m-" + p.key), b = $("b-" + p.key); abr[p.key] = { m: m ? m.value : "", b: b ? b.value : "" }; }
   S.months[S.cur].abr = abr; save();
 }
@@ -325,10 +326,8 @@ function render() {
     const ab = S.months[S.cur].abr || {}, aL = num((ab.netLfd || {}).b), aV = num((ab.netVor || {}).b);
     const row = (l, a, b) => `<tr><td>${l}</td><td>${a == null ? "–" : eur(a)}</td><td>${b == null ? "–" : eur(b)}</td></tr>`;
     const L = nt.lfd, V = nt.vor;
-    netHtml = `<div class="netline"><span class="eyebrow">Geschätzte Überweisung (netto)</span><span class="big">≈ ${eur(nt.ueberweisung)}</span>
-      <div class="parts"><span>lfd. Monat <b>${eur(L.ausz)}</b></span><span>Vormonate <b>${eur(V.ausz)}</b></span></div>
-      ${aL != null || aV != null ? `<p class="hint">Laut Gehaltsmitteilung: ${aL != null ? `lfd. Monat <b>${eur(aL)}</b> (${aL - L.ausz >= 0 ? "+" : ""}${de(r2(aL - L.ausz))} €)` : ""}${aL != null && aV != null ? " · " : ""}${aV != null ? `Vormonate <b>${eur(aV)}</b> (${aV - V.ausz >= 0 ? "+" : ""}${de(r2(aV - V.ausz))} €)` : ""}</p>` : ""}
-      <details class="netdetail"><summary class="muted" style="cursor:pointer">Abzüge im Einzelnen</summary><div class="tbl"><table>
+    netHtml = `<div class="netline">
+      <details class="netdetail"><summary class="muted" style="cursor:pointer">Abzüge im Einzelnen (geschätzt)</summary><div class="tbl"><table>
         <thead><tr><th></th><th>lfd. Monat</th><th>Vormonate</th></tr></thead><tbody>
         ${row("Brutto", L.brutto, V.brutto)}${row("Lohnsteuer", -L.lst, -V.lst)}${L.soli || V.soli ? row("Solidaritätszuschlag", -L.soli, -V.soli) : ""}${L.kist || V.kist ? row("Kirchensteuer", -L.kist, -V.kist) : ""}
         ${row("Kranken- und Pflegeversicherung", -r2(L.sv.kv + L.sv.zb + L.sv.pv), -r2(V.sv.kv + V.sv.zb + V.sv.pv))}${row("Arbeitslosenversicherung", -L.sv.av, -V.sv.av)}
@@ -339,9 +338,25 @@ function render() {
         <p class="hint">Lohnsteuer nach dem Programmablaufplan 2026 des BMF. Die Zulagen der Vormonate werden wie auf der Gehaltsmitteilung im Arbeitsmonat aufgerollt, das Zeitguthaben läuft als sonstiger Bezug.${nt.nnlFrom ? ` Die SV-pflichtige ZV-Umlage ist aus der Abrechnung ${abrName(nt.nnlFrom)} übernommen.` : ""}${nt.paramsJahr ? " Für 2027 sind noch die Steuer- und Beitragswerte 2026 hinterlegt (anpassbar unter „Tarifwerte“)." : ""}</p></details></div>`;
   }
   $("brutto").hidden = bz;
-  $("brutto").innerHTML = bz ? "" : `<span class="eyebrow">Erwartetes Gesamtbrutto ${abrName(S.cur)}</span>
-    <span class="big">${eur(r2(lfd + vor))}</span>
-    <div class="parts"><span>lfd. Monat <b>${eur(lfd)}</b></span><span>Vormonate <b>${eur(vor)}</b></span></div>${netHtml}`;
+  // Vergleich erwartet / laut Gehaltsmitteilung
+  const ab0 = S.months[S.cur].abr || {}, g = k => num((ab0[k] || {}).b);
+  const bL = g("bruLfd"), bV = g("bruVor"), nL = g("netLfd"), nV = g("netVor");
+  const sum2 = (a, b) => a == null && b == null ? null : r2((a || 0) + (b || 0));
+  const dCell = (e, a) => a == null || e == null ? `<td class="muted">–</td>` : `<td class="${Math.abs(a - e) > 0.02 ? "d-bad" : "d-ok"}">${a - e > 0 ? "+" : ""}${de(r2(a - e))}</td>`;
+  const cmpRow = (l, e, a, cls) => `<tr class="${cls || ""}"><td>${l}</td><td>${e == null ? "–" : de(e)}</td><td>${a == null ? "–" : de(a)}</td>${dCell(e, a)}</tr>`;
+  const hasAct = [bL, bV, nL, nV].some(x => x != null);
+  const cmp = `<div class="tbl"><table class="cmpTbl"><thead><tr><th>€</th><th>Erwartet</th><th>Abrechnung</th><th>Diff.</th></tr></thead><tbody>
+      <tr class="grp"><td colspan="4">Brutto</td></tr>
+      ${cmpRow("lfd.", lfd, bL)}${cmpRow("Vormon.", vor, bV)}${cmpRow("Gesamt", r2(lfd + vor), sum2(bL, bV), "sum")}
+      ${nt ? `<tr class="grp"><td colspan="4">Überweisung (netto)</td></tr>
+      ${cmpRow("lfd.", nt.lfd.ausz, nL)}${cmpRow("Vormon.", nt.vor.ausz, nV)}${cmpRow("Gesamt", nt.ueberweisung, sum2(nL, nV), "sum")}` : ""}
+    </tbody></table></div>
+    ${hasAct ? "" : `<p class="hint">Die Spalte „Laut Abrechnung“ füllt sich, wenn du die Gehaltsmitteilung fotografierst oder „Summe Gesamtbrutto“ und „Auszahlungsbetrag“ unter „2 · Gehaltsmitteilung“ einträgst.</p>`}`;
+  const headAct = sum2(nL, nV);
+  $("brutto").innerHTML = bz ? "" : `<span class="eyebrow">${headAct != null ? `Überwiesen laut Gehaltsmitteilung ${abrName(S.cur)}` : `Geschätzte Überweisung ${abrName(S.cur)}`}</span>
+    <span class="big">${headAct != null ? eur(headAct) : nt ? "≈ " + eur(nt.ueberweisung) : "–"}</span>
+    ${headAct != null && nt ? `<div class="parts"><span>geschätzt <b>${eur(nt.ueberweisung)}</b></span><span>Differenz <b>${headAct - nt.ueberweisung > 0 ? "+" : ""}${de(r2(headAct - nt.ueberweisung))} €</b></span></div>` : ""}
+    ${cmp}${netHtml}`;
 
   const msgs = own.msgs.slice(); if (!saveOk) msgs.unshift({ lvl: "warn", t: "Speichern ist in diesem Browser nicht möglich. Die Daten gehen beim Schließen verloren." });
   $("warnings").innerHTML = msgs.map(m => `<div class="msg ${m.lvl}">${esc(m.t)}</div>`).join("");
@@ -437,9 +452,9 @@ $("pdf").addEventListener("change", async e => {
 $("useText").addEventListener("click", () => loadViv($("vivText").value));
 
 // ---------- Gehaltsmitteilung per Foto ----------
-const OCR_LABEL = Object.assign(Object.fromEntries(POSTEN.map(p => [p.key, p.label])), { netLfd: "Auszahlung lfd. Monat", netVor: "Auszahlung Vormonate", nnlL: "SV-pflichtige ZV-Umlage lfd.", nnlV: "SV-pflichtige ZV-Umlage Vormonate", summeLfd: "Summe lfd. Monat" });
+const OCR_LABEL = Object.assign(Object.fromEntries(POSTEN.map(p => [p.key, p.label])), { bruLfd: "Summe Gesamtbrutto lfd. Monat", bruVor: "Summe Gesamtbrutto Vormonate", netLfd: "Auszahlung lfd. Monat", netVor: "Auszahlung Vormonate", nnlL: "SV-pflichtige ZV-Umlage lfd.", nnlV: "SV-pflichtige ZV-Umlage Vormonate", summeLfd: "Summe lfd. Monat" });
 let ocrPending = null;
-const OCR_ORDER = ["grund", "kinder", "sz", "zg", "uezz", "so", "ft", "nacht", "x2412", "na1", "na2", "bd", "bdzz", "ftbd", "vtz", "nef", "url", "krank", "nnlL", "nnlV", "netLfd", "netVor"];
+const OCR_ORDER = ["grund", "kinder", "sz", "zg", "uezz", "so", "ft", "nacht", "x2412", "na1", "na2", "bd", "bdzz", "ftbd", "vtz", "nef", "url", "krank", "nnlL", "nnlV", "bruLfd", "bruVor", "netLfd", "netVor"];
 let ocrTarget = null;
 $("photoBtn").addEventListener("click", () => $("photo").click());
 $("camBtn").addEventListener("click", () => $("photoCam").click());
@@ -451,6 +466,7 @@ async function onPhoto(e) {
   try {
     const r = await PayslipOCR.readPayslip(f, t => { st.textContent = t; });
     ocrPending = r;
+    if (r.check) { const fmt = v => v.toFixed(2).replace(".", ","); if (r.check.summeLfd != null && !r.abr.bruLfd) r.abr.bruLfd = { b: fmt(r.check.summeLfd), sure: !!r.check.okLfd }; if (r.check.summeVor != null && !r.abr.bruVor) r.abr.bruVor = { b: fmt(r.check.summeVor), sure: !!r.check.okVor }; }
     // Arbeitsmonat = Abrechnungsmonat − 2
     ocrTarget = { key: S.cur, pending: false, known: false };
     if (r.monatKey) { const w = neighbour(r.monatKey, -2); ocrTarget = { key: w, pending: !S.months[w] || !S.months[w].vivText, known: true }; if (!ocrTarget.pending && w !== S.cur) { goMonth(w); st.hidden = false; } }
@@ -470,7 +486,7 @@ async function onPhoto(e) {
     const sumTxt = c.summeVor != null ? (c.okVor ? `<div class="msg good">Summe der Vormonate ${eur(c.summeVor)} passt zu den erkannten Posten.</div>` : `<div class="msg warn">Erkannte Posten ergeben ${eur(c.sumVor)}, auf der Gehaltsmitteilung steht als Summe der Vormonate ${eur(c.summeVor)}. Ein Posten fehlt oder ist falsch gelesen.</div>`) : `<div class="msg">Die Summe der Vormonate („Summe Gesamtbrutto“) war nicht lesbar.</div>`;
     $("ocrResult").innerHTML = `${tgtHtml}${sumTxt}${missing.length ? `<div class="msg warn">Nicht gelesen, laut Vivendi aber zu erwarten: ${esc(missing.map(k => OCR_LABEL[k] || k).join(", "))}. Die Felder sind unten leer, bitte von Hand eintragen.</div>` : ""}
       <div class="ocrlist" style="margin-top:8px"><span class="h eyebrow">Posten</span><span class="h eyebrow r">Menge</span><span class="h eyebrow r">Betrag €</span>
-      ${shown.map(k => { const v = r.abr[k], noM = ["grund", "kinder", "sz", "netLfd", "netVor", "nnlL", "nnlV"].includes(k);
+      ${shown.map(k => { const v = r.abr[k], noM = ["grund", "kinder", "sz", "netLfd", "netVor", "nnlL", "nnlV", "bruLfd", "bruVor"].includes(k);
         return `<span class="${v.sure ? "" : "unsure"}">${v.sure ? "✓" : "⚠"} ${esc(OCR_LABEL[k] || k)}${v.guessed ? " <small class=muted>(vermutet)</small>" : ""}${v.missing ? " <small class=muted>(nicht gelesen)</small>" : ""}</span>
         ${noM ? "<span></span>" : `<input class="num" inputmode="decimal" data-om="${k}" value="${esc(v.m || "")}" aria-label="${esc(OCR_LABEL[k] || k)} Menge">`}
         <input class="num ${v.sure ? "" : "unsure"}" inputmode="decimal" data-ob="${k}" value="${esc(v.b || "")}" aria-label="${esc(OCR_LABEL[k] || k)} Betrag">`; }).join("")}</div>
@@ -507,7 +523,7 @@ $("nextM").addEventListener("click", () => { const k = Object.keys(S.months).sor
 $("ownBody").addEventListener("change", e => { const d = e.target.dataset.d; if (!d) return; const m = S.months[S.cur]; m.kurz = m.kurz || {}; if (e.target.checked) m.kurz[d] = true; else delete m.kurz[d]; save(); render(); });
 $("clearAbr").addEventListener("click", () => { S.months[S.cur].abr = {}; save(); buildAbr(); render(); });
 $("abrForm").addEventListener("input", () => { readAbr(); render(); });
-["netLfd", "netVor", "nnlL", "nnlV"].forEach(id => $(id).addEventListener("input", () => { readAbr(); render(); }));
+["netLfd", "netVor", "nnlL", "nnlV", "bruLfd", "bruVor"].forEach(id => $(id).addEventListener("input", () => { readAbr(); render(); }));
 $("planSpaet").addEventListener("change", e => { S.months[S.cur].planSpaet = e.target.checked; save(); render(); });
 $("bzMonth").addEventListener("change", e => { S.months[S.cur].bz = e.target.checked; save(); render(); });
 $("nefSammeln").addEventListener("change", e => { S.months[S.cur].nefSammeln = e.target.checked; save(); render(); });
@@ -678,8 +694,17 @@ $("wzBody").addEventListener("click", e => {
 $("openWizard").addEventListener("click", openWizard);
 $("welcomeWizard").addEventListener("click", openWizard);
 
+// ---------- Offline-Stand ----------
+let offlineState = null;
+const offlineTxt = () => { if (!offlineState) return "wird geprüft …"; const [a, b] = offlineState.split("/").map(Number); return a === b ? "Alles auf dem Gerät, die App läuft komplett offline." : `${a} von ${b} Bibliotheken auf dem Gerät. Der Rest wird beim nächsten Öffnen mit Internet geladen.`; };
+
 // ---------- Neuigkeiten und Anleitung ----------
 const CHANGELOG = [
+  { v: "1.6.0", items: [
+    "Die App funktioniert nach dem Installieren komplett offline, auch PDF lesen und Abrechnung fotografieren. Unter „Einstellungen“ siehst du, ob alles auf dem Handy liegt.",
+    "Die App startet schneller und bleibt bei schlechtem Netz nicht mehr auf dem Startbild hängen.",
+    "Oben siehst du jetzt den tatsächlich überwiesenen Betrag neben dem geschätzten, und eine Tabelle Erwartet / Laut Abrechnung für Brutto und Netto.",
+    "Neu unter „2 · Gehaltsmitteilung“: „Summe Gesamtbrutto“. Die Fotoerkennung füllt es automatisch."] },
   { v: "1.5.0", items: [
     "Neue Versionen kommen jetzt zuverlässig an. Wenn eine bereitsteht, erscheint unten der Knopf „Jetzt aktualisieren“.",
     "Oben gibt es den Knopf „Anleitung“: kurze Erklärung, wie die App funktioniert.",
@@ -734,8 +759,10 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       nw.addEventListener("statechange", () => { if (nw.state === "installed" && navigator.serviceWorker.controller) banner(nw); });
     });
     reg.update().catch(() => {});
+    navigator.serviceWorker.ready.then(r => { if (r.active) r.active.postMessage("warm"); });
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
   }).catch(() => {});
+  navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.libs) { offlineState = e.data.libs; const el = document.getElementById("offlineState"); if (el) el.textContent = offlineTxt(); } });
   let reloaded = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloaded) { reloaded = true; location.reload(); } });
 }

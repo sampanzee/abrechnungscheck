@@ -1,10 +1,12 @@
+@font-face { font-family: "IBM Plex Mono"; src: url("fonts/IBMPlexMono-Regular.woff") format("woff"); font-weight: 400 500; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("fonts/IBMPlexMono-Bold.woff") format("woff"); font-weight: 600 700; font-display: swap; }
 
 /* Layout: eine schmale Spalte wie ein Lohnzettel – oben Ergebnis und Hinweise, darunter die Eingaben zum Aufklappen */
 :root {
   --bg: #f2f4f5; --surface: #ffffff; --ink: #16202a; --muted: #5a6875; --line: #d7dee3;
   --accent: #1d5b85; --accent-soft: #e2edf5;
   --ok: #1d7448; --ok-bg: #e1f2e8; --bad: #b3261e; --bad-bg: #fbe5e3; --open: #5f6b76; --open-bg: #e9edf0;
-  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
@@ -170,3 +172,9 @@ details.row > summary .lbl { min-width: 0; overflow-wrap: anywhere; hyphens: aut
 .help-dlg details p { margin: 6px 0 0; font-size: 0.9rem; line-height: 1.45; }
 .help-dlg summary { cursor: pointer; }
 #ver { cursor: pointer; text-decoration: underline; }
+table.cmpTbl { width: 100%; font-variant-numeric: tabular-nums; }
+table.cmpTbl td, table.cmpTbl th { text-align: right; font-family: var(--mono); font-size: 0.8rem; padding: 3px 3px; white-space: nowrap; }
+table.cmpTbl td:first-child, table.cmpTbl th:first-child { text-align: left; font-family: var(--sans); }
+table.cmpTbl tr.grp td { text-align: left; font-family: var(--sans); font-weight: 600; padding-top: 8px; color: var(--muted); }
+table.cmpTbl tr.sum td { font-weight: 600; border-top: 1px solid var(--line); }
+table.cmpTbl .d-bad { color: var(--bad); } table.cmpTbl .d-ok { color: var(--ok); }
