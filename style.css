@@ -178,3 +178,10 @@ table.cmpTbl td:first-child, table.cmpTbl th:first-child { text-align: left; fon
 table.cmpTbl tr.grp td { text-align: left; font-family: var(--sans); font-weight: 600; padding-top: 8px; color: var(--muted); }
 table.cmpTbl tr.sum td { font-weight: 600; border-top: 1px solid var(--line); }
 table.cmpTbl .d-bad { color: var(--bad); } table.cmpTbl .d-ok { color: var(--ok); }
+details.more { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+details.more > summary { cursor: pointer; color: var(--muted); font-size: 0.88rem; }
+details.more[open] > summary { margin-bottom: 6px; }
+@keyframes swl { from { transform: translateX(24px); opacity: .4 } to { transform: none; opacity: 1 } }
+@keyframes swr { from { transform: translateX(-24px); opacity: .4 } to { transform: none; opacity: 1 } }
+#main.swl { animation: swl .18s ease-out; } #main.swr { animation: swr .18s ease-out; }
+@media (prefers-reduced-motion: reduce) { #main.swl, #main.swr { animation: none; } }

@@ -1,6 +1,6 @@
 // Abrechnungscheck – Oberfläche, Speicher, Einrichtung, Netto, Tarif-Editor, Fotoerkennung
 "use strict";
-const APP_VERSION = "1.6.0";
+const APP_VERSION = "1.7.0";
 const KEY = "abrcheck.app.v1";
 
 const DEF_SET = {
@@ -57,6 +57,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const idOf = s => "c-" + String(s).replace(/[^A-Za-z0-9]/g, c => "_" + c.charCodeAt(0));
 const monthName = key => { const [y, m] = key.split("-").map(Number); return `${MONATE[m - 1]} ${y}`; };
+const abrShort = key => { const [y, m] = key.split("-").map(Number); const a = addMonths(y, m, 2); return `${MONATE[a.m - 1]} ${String(a.y).slice(2)}`; };
 const abrName = key => { const [y, m] = key.split("-").map(Number); const a = addMonths(y, m, 2); return `${MONATE[a.m - 1]} ${a.y}`; };
 
 // ---------- Urlaubs-/Krankheitsaufschlag (§ 32 Abs. 13) ----------
@@ -256,6 +257,8 @@ $("codesTbl").addEventListener("change", e => {
 // ---------- Verlauf ----------
 const delArm = new Set();
 const openRows = new Set();
+let moreOpen = false;
+document.getElementById("brutto").addEventListener("toggle", e => { if (e.target.id === "bruttoMore") moreOpen = e.target.open; }, true);
 document.getElementById("result").addEventListener("toggle", e => { const k = e.target.dataset && e.target.dataset.key; if (!k) return; if (e.target.open) openRows.add(k); else openRows.delete(k); }, true);
 function buildHist() {
   const keys = Object.keys(S.months).sort().reverse();
@@ -356,7 +359,7 @@ function render() {
   $("brutto").innerHTML = bz ? "" : `<span class="eyebrow">${headAct != null ? `Überwiesen laut Gehaltsmitteilung ${abrName(S.cur)}` : `Geschätzte Überweisung ${abrName(S.cur)}`}</span>
     <span class="big">${headAct != null ? eur(headAct) : nt ? "≈ " + eur(nt.ueberweisung) : "–"}</span>
     ${headAct != null && nt ? `<div class="parts"><span>geschätzt <b>${eur(nt.ueberweisung)}</b></span><span>Differenz <b>${headAct - nt.ueberweisung > 0 ? "+" : ""}${de(r2(headAct - nt.ueberweisung))} €</b></span></div>` : ""}
-    ${cmp}${netHtml}`;
+    <details class="more" id="bruttoMore" ${moreOpen ? "open" : ""}><summary>Brutto und Netto im Einzelnen</summary>${cmp}${netHtml}</details>`;
 
   const msgs = own.msgs.slice(); if (!saveOk) msgs.unshift({ lvl: "warn", t: "Speichern ist in diesem Browser nicht möglich. Die Daten gehen beim Schließen verloren." });
   $("warnings").innerHTML = msgs.map(m => `<div class="msg ${m.lvl}">${esc(m.t)}</div>`).join("");
@@ -406,7 +409,7 @@ function render() {
 
   buildCodes(); buildHist();
   const keys = Object.keys(S.months).sort();
-  $("monthSel").innerHTML = keys.slice().reverse().map(k => `<option value="${k}" ${k === S.cur ? "selected" : ""}>Abrechnung ${abrName(k)} · Arbeitsmonat ${monthName(k)}</option>`).join("");
+  $("monthSel").innerHTML = keys.slice().reverse().map(k => `<option value="${k}" ${k === S.cur ? "selected" : ""}>Abrechnung ${abrShort(k)}</option>`).join("");
   $("prevM").disabled = keys.indexOf(S.cur) <= 0; $("nextM").disabled = keys.indexOf(S.cur) >= keys.length - 1;
 }
 function goMonth(k) { if (!k || !S.months[k]) return; S.cur = k; save(); delArm.clear(); buildAbr(); render(); $("ocrResult").hidden = true; $("ocrStatus").hidden = true; }
@@ -517,6 +520,20 @@ $("ocrResult").addEventListener("click", e => {
 });
 
 // ---------- Weitere Bedienelemente ----------
+// Wischen nach links/rechts wechselt die Abrechnung (nicht in Tabellen, Eingabefeldern oder Dialogen)
+(function () {
+  let x0 = null, y0 = null, t0 = 0;
+  const blocked = el => el.closest("input, select, textarea, dialog, .tbl, .abr, #ocrResult");
+  document.addEventListener("touchstart", e => { if (e.touches.length !== 1 || blocked(e.target) || !S.cur) { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); }, { passive: true });
+  document.addEventListener("touchend", e => {
+    if (x0 == null) return; const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
+    if (Date.now() - t0 > 700 || Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+    const k = Object.keys(S.months).sort(), i = k.indexOf(S.cur), j = dx < 0 ? i + 1 : i - 1;
+    if (j < 0 || j >= k.length) return;
+    const m = $("main"); m.classList.remove("swl", "swr"); void m.offsetWidth; m.classList.add(dx < 0 ? "swl" : "swr");
+    goMonth(k[j]);
+  }, { passive: true });
+})();
 $("monthSel").addEventListener("change", e => goMonth(e.target.value));
 $("prevM").addEventListener("click", () => { const k = Object.keys(S.months).sort(); goMonth(k[k.indexOf(S.cur) - 1]); });
 $("nextM").addEventListener("click", () => { const k = Object.keys(S.months).sort(); goMonth(k[k.indexOf(S.cur) + 1]); });
@@ -700,6 +717,10 @@ const offlineTxt = () => { if (!offlineState) return "wird geprüft …"; const 
 
 // ---------- Neuigkeiten und Anleitung ----------
 const CHANGELOG = [
+  { v: "1.7.0", items: [
+    "Oben stehen nur noch der überwiesene Betrag und die Differenz. Die Tabelle Erwartet / Abrechnung klappst du bei Bedarf auf.",
+    "Die Monatsauswahl ist kürzer: „Abrechnung November 26“.",
+    "Wische nach links oder rechts, um zur nächsten oder vorigen Abrechnung zu wechseln."] },
   { v: "1.6.0", items: [
     "Die App funktioniert nach dem Installieren komplett offline, auch PDF lesen und Abrechnung fotografieren. Unter „Einstellungen“ siehst du, ob alles auf dem Handy liegt.",
     "Die App startet schneller und bleibt bei schlechtem Netz nicht mehr auf dem Startbild hängen.",
