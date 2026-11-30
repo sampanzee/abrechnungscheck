@@ -44,7 +44,7 @@ const GRUPPEN = ["A I","A II","A III","A IV"];
 const MONATE = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
 const VOLLZEIT = 38.5;
 const D = 86400000;
-const REGELN = { auto: "Automatisch", normal: "Normaler Dienst", fza_pflichtig: "Dienst, später Ausgleichstag", fnb: "Freizeitausgleich nach BD", fza: "Ausgleichstag genommen", urlaub: "Urlaub", krank: "Krank", frei: "Frei / zählt nicht" };
+const REGELN = { auto: "Automatisch", krank_ohne: "Krank ohne Entgeltfortzahlung", abwesend: "Abwesenheit, zählt nicht", normal: "Normaler Dienst", fza_pflichtig: "Dienst, später Ausgleichstag", fnb: "Freizeitausgleich nach BD", fza: "Ausgleichstag genommen", urlaub: "Urlaub", krank: "Krank", frei: "Frei / zählt nicht" };
 
 const pad = n => String(n).padStart(2, "0");
 const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -188,7 +188,11 @@ function dayKind(tag, codes) {
   const rule = (codes[tag.ist] && codes[tag.ist].rule) || "auto";
   const has = t => tag.segs.some(s => s.typ === t);
   if (rule !== "auto") return rule;
-  if (/^(K|KAU)$/.test(tag.ist)) return "krank";
+  // laut Vivendi-Dienstliste: krank mit Entgeltfortzahlung / ohne Bezüge, sonstige Abwesenheiten
+  if (/^(K|KAU|KU)$/.test(tag.ist)) return "krank";
+  if (/^(KOD|KOA|KWE|KK|vKK)$/.test(tag.ist)) return "krank_ohne";
+  if (/^(UD|UA)$/.test(tag.ist)) return "urlaub";
+  if (/^(BUD|BUA|DBA|DBD|JD|JA|SU|ELD|ELA|FBG|FBU|BS|MUS|BVD|BVA|ETZ|ROE|UEF|uF|US|PFKZ|PFLZ)$/.test(tag.ist)) return "abwesend";
   if (has("bereit")) return "bd";
   if (/^FFB/.test(tag.ist)) return "fnb";
   if (!tag.segs.length && /^FZA/.test(tag.ist)) return "fza";
@@ -198,9 +202,35 @@ function dayKind(tag, codes) {
 }
 // Dienstkürzel laut Dienstübersicht DKH/DKF (Stand 13.01.2025). soll = Bereitschaftsstunden je Dienst
 const KNOWN_CODES = {"NEF3": {"desc": "NEF-Tagdienst mit anschließender Bereitschaft bis ca. 20 Uhr, kein Freizeitausgleich"}, "BD1*": {"desc": "OP-BD Mo–Do (FÄ/ÄiW), 12:00–07:45, FNB", "soll": 11.55}, "BD2*": {"desc": "OP-BD Fr/vor Feiertag (FÄ/ÄiW), 12:00–09:00", "soll": 12.8}, "BD3*": {"desc": "BD Sa (OP bzw. OÄ/FÄ), 08:30–08:30", "soll": 23}, "BD4*": {"desc": "BD So/Feiertag (OP bzw. OÄ/FÄ), 08:00–08:00, FNB", "soll": 23}, "BD5*": {"desc": "OÄ/FÄ-BD Mo–Do, 11:00–08:00, FNB", "soll": 12.8}, "BD6*": {"desc": "OÄ/FÄ-BD Fr/vor Feiertag, 11:00–09:00", "soll": 13.8}, "BD7*": {"desc": "OP Henrike (früher Kirchrode) Mo–Do, 08:00–08:00, FNB", "soll": 15.8}, "BD8*": {"desc": "OP Henrike (früher Kirchrode) Fr/vor Feiertag, 09:00–09:00", "soll": 15.8}, "BD9*": {"desc": "OP Henrike (früher Kirchrode) Sa, 08:30–08:30", "soll": 23}, "BD10*": {"desc": "OP Henrike (früher Kirchrode) So/Feiertag, 08:00–08:00, FNB", "soll": 23}, "BD11*": {"desc": "Intensiv-BD, 14:45–08:15 (Mo–Do mit FNB)", "soll": 9.8}, "F3": {"desc": "Intensiv-Frühdienst, 07:15–15:27", "soll": null}, "F1": {"desc": "Regeldienst, 07:30–15:42", "soll": null}, "F1H": {"desc": "Regeldienst DKH, 07:30–15:42", "soll": null}, "FNB": {"desc": "Freizeitausgleich nach Bereitschaftsdienst", "soll": null}, "FNB*": {"desc": "Freizeitausgleich nach Bereitschaftsdienst", "soll": null}, "FZA": {"desc": "Freizeitausgleich", "soll": null}, "UD": {"desc": "Urlaub", "soll": null}, "BD12*": {"desc": "DKF BD Mo–Do (FÄ/ÄiW), 15:15–08:00, FNB", "soll": 8.55}, "BD13*": {"desc": "DKF BD Fr/vor Feiertag (FÄ/ÄiW), 15:15–09:15", "soll": 9.8}, "BD14*": {"desc": "DKF BD Sa (FÄ/ÄiW), 08:45–08:45", "soll": 16.3}, "BD15*": {"desc": "DKF BD So/Feiertag (FÄ/ÄiW), 08:15–08:15", "soll": 16.3}, "BD16*": {"desc": "DKF OÄ-BD Mo–Do, 14:30–08:00, FNB", "soll": 9}, "BD17*": {"desc": "DKF OÄ-BD Fr/vor Feiertag, 14:30–08:45", "soll": 9.75}, "BD18*": {"desc": "DKF OÄ-BD Sa, 08:15–08:15", "soll": 16.3}, "BD19*": {"desc": "DKF OÄ-BD So/Feiertag, 07:45–07:45", "soll": 16.3}, "BDV5": {"desc": "DKF BD Visite IMC Wochenende, Teilzeit 5 Std FZA", "soll": null}, "BDVA": {"desc": "DKF BD Visite IMC Wochenende, Auszahlung", "soll": null}, "BDVi": {"desc": "DKF BD Visite IMC Wochenende", "soll": null}, "ESF": {"desc": "Ersatzruhetag für Arbeit an Sonn-/Feiertagen (keine Arbeitszeit)", "soll": null}, "FFB": {"desc": "Frei für Bereitschaft (Freizeitausgleich aus BD-Stunden)", "soll": null}, "FNK": {"desc": "FNB nach BD, der wegen Krankheit ausfiel", "soll": null}, "ZG": {"desc": "Zeitgutschrift", "soll": null}, "AZV": {"desc": "Freier Tag Arbeitszeitverlängerung (§ 11 Abs. 2)", "soll": null}, "DBD": {"desc": "Dienst-/Arbeitsbefreiung (§ 21)", "soll": null}, "DBA": {"desc": "Dienst-/Arbeitsbefreiung (§ 21)", "soll": null}, "F2": {"desc": "Später Frühdienst DKF", "soll": null}, "NEF3": {"desc": "NEF 3, Mo–Fr 07:20–15:42", "soll": null}};
+// Ergänzt aus der Vivendi-Dienstliste (Stammdaten, Stand 11/2026)
+Object.assign(KNOWN_CODES, {
+  "NEF1": { desc: "NEF 1 Mo–Fr, 07:30–15:42 Arbeit, 15:42–07:00 Bereitschaft, danach FNB*", soll: 15.3 },
+  "NEF1*": { desc: "NEF 1 Sa/So/Feiertag, 07:30–14:42 Arbeit, 14:42–07:00 Bereitschaft", soll: 16.3 },
+  "NEF3": { desc: "NEF 3 Mo–Fr, 07:20–15:42 Arbeit, 15:42–20:00 Bereitschaft, kein Freizeitausgleich", soll: 4.3 },
+  "ITW": { desc: "ITW (wie NEF 3) Mo–Fr, 07:20–15:42 Arbeit, 15:42–20:00 Bereitschaft", soll: 4.3 },
+  "FNB*": { desc: "Freizeitausgleich nach NEF 1 oder BD, 6,7 Std (08:00–14:42)" },
+  "BD3**": { desc: "OÄ-BD Sa DKH, 08:30–08:30", soll: 23 },
+  "BD4**": { desc: "OÄ-BD So/Feiertag DKH, 08:00–08:00, FNB", soll: 23 },
+  "1/3*": { desc: "BD Feiertagsfolge: erster von 3 Feiertagen" }, "1/4*": { desc: "BD Feiertagsfolge: erster von 4 Feiertagen" }, "1/5*": { desc: "BD Feiertagsfolge: erster von 5 Feiertagen" },
+  "2/4*": { desc: "BD Feiertagsfolge: zweiter von 4 Feiertagen" }, "2/5*": { desc: "BD Feiertagsfolge: zweiter von 5 Feiertagen" }, "3/5*": { desc: "BD Feiertagsfolge: dritter von 5 Feiertagen" },
+  "L*": { desc: "BD Feiertagsfolge DKF: letzter Tag" }, "VL*": { desc: "BD Feiertagsfolge DKF: vorletzter Tag" },
+  "V2*": { desc: "BD DKF vor 2 Feiertagen" }, "V3*": { desc: "BD DKF vor 3 Feiertagen" }, "V4*": { desc: "BD DKF vor 4 Feiertagen" }, "V5*": { desc: "BD DKF vor 5 Feiertagen" },
+  "N1": { desc: "Nachtdienst So–Do, 22:30–08:00" }, "N2": { desc: "Nachtdienst Fr, 23:00–08:45" }, "N3": { desc: "Nachtdienst Sa, 22:30–08:15" }, "N3*": { desc: "Nachtdienst Sa Zeitumstellung, 23:00–07:45" },
+  "S1": { desc: "Spätdienst Mo–Fr, 10:15–18:27" }, "S2": { desc: "Spätdienst Mo–Fr, 11:48–20:00" }, "S3": { desc: "Spätdienst Mo–Do, 14:30–23:30" }, "S4": { desc: "Spätdienst Fr, 14:30–23:45" }, "S5": { desc: "Spätdienst Sa/So/Feiertag, 14:30–23:15" },
+  "F4": { desc: "Frühdienst Intensiv DKF Mo–Fr, 07:00–15:12" }, "F5": { desc: "Frühdienst Intensiv DKF Mo–Fr, 07:00–16:24" }, "F6": { desc: "Frühdienst Intensiv DKF Sa, 08:00–16:15" }, "F7": { desc: "Frühdienst Intensiv DKF So, 07:30–16:00" },
+  "FM1": { desc: "Frühdienst 5 Std, 08:00–13:00" }, "FM1P": { desc: "Frühdienst 5 Std, 08:00–13:00" }, "FM2": { desc: "Frühdienst 5,5 Std, 09:00–14:30" }, "FM2P": { desc: "Frühdienst 5,5 Std, 09:00–14:30" }, "FM3": { desc: "Frühdienst 6,16 Std, 08:30–15:09" }, "FM3P": { desc: "Frühdienst 6,16 Std, 08:30–15:09" },
+  "K": { desc: "Krank ohne AU-Bescheinigung (Entgeltfortzahlung)" }, "KAU": { desc: "Krank mit AU-Bescheinigung (Entgeltfortzahlung)" }, "KU": { desc: "Krank wegen Unwohlsein (Entgeltfortzahlung)" },
+  "KOD": { desc: "Krank ohne Bezüge (keine Entgeltfortzahlung)" }, "KOA": { desc: "Krank ohne Bezüge (keine Entgeltfortzahlung)" }, "KWE": { desc: "Krank, Wiedereingliederung (ohne Lohnfortzahlung)" },
+  "KK": { desc: "Kind krank (Arbeitsverhinderung, kein Entgelt vom Arbeitgeber)" }, "vKK": { desc: "Vorläufig Kind krank" },
+  "UA": { desc: "Urlaub" }, "US": { desc: "Urlaub Schutz" }, "SU": { desc: "Sonderurlaub (§ 33 TV DN)" }, "BUD": { desc: "Bildungsurlaub" }, "BUA": { desc: "Bildungsurlaub" },
+  "JD": { desc: "Jubiläum (§ 27 TV DN)" }, "JA": { desc: "Jubiläum (§ 27 TV DN)" }, "ELD": { desc: "Entlastungstag (§ 12 Abs. 3 TV DN)" }, "ELA": { desc: "Entlastungstag (§ 12 Abs. 3 TV DN)" },
+  "FBG": { desc: "Fortbildung ganztägig" }, "FBU": { desc: "Fortbildung untertägig" }, "BS": { desc: "Berufsschule" }, "MUS": { desc: "Mutterschutz" }, "BVD": { desc: "Beschäftigungsverbot" }, "BVA": { desc: "Beschäftigungsverbot" },
+  "ETZ": { desc: "Elternzeit" }, "ROE": { desc: "Rotation / externer Einsatz" }, "UEF": { desc: "Unentschuldigtes Fehlen" }, "uF": { desc: "Unklares Fehlen" }, "PFKZ": { desc: "Kurzzeitpflege (Arbeitsverhinderung)" }, "PFLZ": { desc: "Langzeitpflege (Arbeitsverhinderung)" },
+  "DS": { desc: "Dienstbesprechung" }, "PA": { desc: "Praxisanleitung" }, "J": { desc: "Jokerdienst" }, "W": { desc: "Wunsch" }, "FFB": { desc: "Freizeitausgleich für BD aufgrund Wahlrecht" }
+});
 const knownCode = c => KNOWN_CODES[c] || KNOWN_CODES[String(c).replace(/F$/, "")] || null;
-const KIND_TXT = { bd: "Bereitschaftsdienst", dienst: "Dienst", fnb: "Freizeitausgleich nach BD", fza: "Freizeitausgleich", urlaub: "Urlaub", krank: "Krank", frei: "Frei", leer: "Frei", normal: "Normaler Dienst", fza_pflichtig: "Dienst, später Freizeitausgleich" };
-const OHNE_ZUSCHLAG = ["frei","urlaub","krank","fnb","fza"];
+const KIND_TXT = { krank_ohne: "Krank ohne Entgeltfortzahlung", abwesend: "Abwesenheit (nicht geprüft)", bd: "Bereitschaftsdienst", dienst: "Dienst", fnb: "Freizeitausgleich nach BD", fza: "Freizeitausgleich", urlaub: "Urlaub", krank: "Krank", frei: "Frei", leer: "Frei", normal: "Normaler Dienst", fza_pflichtig: "Dienst, später Freizeitausgleich" };
+const OHNE_ZUSCHLAG = ["frei","urlaub","krank","krank_ohne","abwesend","fnb","fza"];
 
 // ctx: { rates: {so, ft, nacht}, c0, known, planSpaet }
 function nachzaehlen(viv, set, codes, prevViv, nextViv, ctx) {
@@ -223,7 +253,7 @@ function nachzaehlen(viv, set, codes, prevViv, nextViv, ctx) {
     if (kind === "fza") { res.fzaGenommen += 1; res.freiTage = (res.freiTage || []).concat(tag.ist + " " + wdOf(tag.date) + " " + dm(tag.date)); }
     const bd = { bereit: 0, na1: 0, na2: 0, ftH: 0, stufe: null, vivExtra: false };
     for (const sg of tl) {
-      if (["krank","urlaub","frei","fza"].includes(kind)) break;
+      if (["krank","krank_ohne","abwesend","urlaub","frei","fza"].includes(kind)) break;
       if (sg.typ === "bereit") {
         bd.bereit += sg.h; bd.stufe = bd.stufe || sg.stufe; bd.vivExtra = bd.vivExtra || sg.vivExtra;
         for (let k = -1; k <= 2; k++) {
@@ -245,14 +275,14 @@ function nachzaehlen(viv, set, codes, prevViv, nextViv, ctx) {
       }
     }
     const kc = knownCode(tag.ist);
-    if (bd.bereit > 0 && kc && kc.soll && Math.abs(bd.bereit - kc.soll) > 0.05)
+    if (bd.bereit > 0 && kc && kc.soll && !/^(NEF3|ITW)$/.test(tag.ist) && Math.abs(bd.bereit - kc.soll) > 0.05)
       res.msgs.push({ lvl: "info", t: `${tag.ist} am ${dm(tag.date)}: ${de(r2(bd.bereit))} Std Bereitschaft statt üblich ${de(kc.soll)} Std (z. B. Feiertagsfolge oder Dienstverschiebung).` });
     // NEF3 (Anlage NEF zur DV Arbeitszeit): Mo–Fr 7:20–15:42 Arbeit, 15:42–20:00 BD Stufe III = 4,30 Std
-    if (/^NEF3/.test(tag.ist) && !ctx.nefSammeln) {
+    if (/^(NEF3|ITW)$/.test(tag.ist) && !(ctx.nefSammeln && /^NEF/.test(tag.ist))) {
       const wdN = new Date(tag.date).getUTCDay(), bs = tl.filter(s => s.typ === "bereit");
       if (wdN >= 1 && wdN <= 5 && bd.bereit < NEF3_BD - 0.05) {
         const end = bs.length ? Math.max(...bs.map(s => s.b)) : null, hm = m => `${String(Math.floor(((m % 1440) + 1440) % 1440 / 60)).padStart(2, "0")}:${String(((m % 60) + 60) % 60).padStart(2, "0")}`;
-        res.msgs.push({ lvl: "warn", t: `NEF3 am ${dm(tag.date)}: Bereitschaft ${end != null ? `nur bis ${hm(end)} Uhr gebucht (${de(r2(bd.bereit))} Std)` : "gar nicht gebucht"} statt bis 20:00 Uhr (${de(NEF3_BD)} Std). Laut Anlage NEF gehört die Zeit bis 20 Uhr zum BD, auch wenn kein Einsatz mehr kommt. Stimmt das nur, wenn du ausdrücklich früher entlassen wurdest.` });
+        res.msgs.push({ lvl: "warn", t: `${tag.ist} am ${dm(tag.date)}: Bereitschaft ${end != null ? `nur bis ${hm(end)} Uhr gebucht (${de(r2(bd.bereit))} Std)` : "gar nicht gebucht"} statt bis 20:00 Uhr (${de(NEF3_BD)} Std). Laut Dienstplan (Anlage NEF) gehört die Zeit bis 20 Uhr zum BD, auch wenn kein Einsatz mehr kommt. Stimmt das nur, wenn du ausdrücklich früher entlassen wurdest.` });
       }
     }
     if (bd.bereit > 0) { res.bdRoh += bd.bereit; res.na1 += bd.na1; res.na2 += bd.na2; res.dienste.push({ date: tag.date, wd: tag.wd, ist: tag.ist, ...bd, overnight: tl.some(s => s.typ === "bereit" && s.b > 1440), abzug: 0, fza: "" }); }

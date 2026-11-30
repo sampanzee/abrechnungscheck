@@ -178,7 +178,40 @@
     check.okLfd = check.summeLfd != null && Math.abs(lfd - check.summeLfd) < 0.02;
     return { abr, check };
   }
-  function parse(leftLines, rightLines) { const L = parseLeft(leftLines), R = parseRight(rightLines); return Object.assign(toAbr(L, R), { raw: L.raw, monatKey: R.monatKey || null, monat: R.monat || null }); }
+  // Persönliche Merkmale für die Einrichtung (Kopf der Gehaltsmitteilung und Abzüge)
+  function parseProfile(leftLines, rightLines) {
+    const T = [...regroup(leftLines), ...regroup(rightLines)].map(l => lineText(l).replace(/(\d)\s+,(\d)/g, "$1,$2"));
+    const P = {}, find = re => { for (const t of T) { const m = t.match(re); if (m) return m; } return null; };
+    const amt = re => { const m = find(re); return m ? Math.abs(num(m[1])) : null; };
+    for (let i = 0; i < T.length; i++) {
+      if (/Tar-?Grp/i.test(T[i]) && T[i + 1]) { const m = T[i + 1].match(/\bA\s*(IV|III|II|I)\b\.?\s+\S+\s+(\d{1,2})\b/); if (m) { P.grp = "A " + m[1]; P.stf = String(+m[2]); } }
+      if (/TZ-?Z/i.test(T[i]) && T[i + 1]) { const m = T[i + 1].match(/(\d{1,2},\d{2,4})/); if (m) P.woStd = Math.round(num(m[1]) * 100) / 100; }
+      if (/\d{2}\.\d{2}\.\d{2}\b/.test(T[i]) && /\d{8}[A-Z]\d{3}|\d{11,12}/.test(T[i])) {
+        const after = T[i].split(/\d{8}[A-Z]\d{3}|\d{11,12}/)[1] || "", toks = after.split(/[\s|\\'!]+/).filter(Boolean);
+        const st = toks.find(t => /^[1-6]$/.test(t)); if (st) P.stkl = st;
+        const kf = toks.find(t => /^\d,\d$/.test(t)); if (kf) P.zkf = num(kf);
+        P.kist = toks.some(t => /^(ev|rk|ak|lt|rf|fr)$/i.test(t)) ? "9" : "0";
+      }
+    }
+    const pv = find(/PV-?Satz\s*(\d,\d{2})/i); if (pv) { const v = num(pv[1]); P.pvSatz = v; const map = { 1.8: 1, 1.55: 2, 1.3: 3, 1.05: 4, 0.8: 5 }; if (v >= 2.3) { P.pvKinder = 0; P.pvKinderlos = true; } else if (map[v] != null) { P.pvKinder = map[v]; P.pvKinderlos = false; } }
+    P.entgelt = amt(/JLL\s*Entgelt\s+(-?[\d.]+,\d{2})/i);
+    P.kinderzulage = amt(/Kinderzul\w*\s+(-?[\d.]+,\d{2})/i);
+    P.vl = amt(/VL[\s-]*Zulage\s+(-?[\d.]+,\d{2})/i);
+    P.schichtzulage = amt(/Schichtzul\w*\s+(-?[\d.]+,\d{2})/i);
+    P.nnn = amt(/NNN\s*Zuschuss\D*?(-?[\d.]+,\d{2})/i);
+    P.nnlL = amt(/NNL\s*SV-?Pflicht\w*\D*?(-?[\d.]+,\d{2})/i);
+    P.kvAN = amt(/AN-?Beitrag\s*zur\s*KV\s+(-?[\d.]+,\d{2})/i);
+    P.zbAN = amt(/AN-?Beitrag\s*zum\s*ZB\s+(-?[\d.]+,\d{2})/i);
+    P.rvAN = amt(/AN-?Beitrag\s*zur\s*RV\s+(-?[\d.]+,\d{2})/i);
+    P.bveGesamt = amt(/Gesamtbeitrag\s*BVE\s+(-?[\d.]+,\d{2})/i);
+    P.zvAN = amt(/AN-?Beitrag\s*ZV\s+(-?[\d.]+,\d{2})/i);
+    P.unterstuetzung = amt(/Unterst\S*Kasse\s+(-?[\d.]+,\d{2})/i);
+    P.vwl = amt(/Vw-?Leistung\s+(-?[\d.]+,\d{2})/i);
+    const kk = find(/\b(AOK|TK|Techniker|Barmer|DAK|IKK|KKH|HEK|hkk|BKK|Knappschaft)\b[^|]*/i); if (kk) P.kasse = kk[0].replace(/\s+(ZV|zw|zVx|ZVK).*$/i, "").trim();
+    Object.keys(P).forEach(k => { if (P[k] == null || Number.isNaN(P[k])) delete P[k]; });
+    return P;
+  }
+  function parse(leftLines, rightLines) { const L = parseLeft(leftLines), R = parseRight(rightLines); return Object.assign(toAbr(L, R), { raw: L.raw, monatKey: R.monatKey || null, monat: R.monat || null, profil: parseProfile(leftLines, rightLines) }); }
   // Mehrere Lesedurchgänge zusammenführen: bestätigte Werte (Satz × Menge, Summen) zuerst, sonst Mehrheit.
   // "sure": bestätigt oder in zwei Durchgängen gleich gelesen.
   function combine(results) {
@@ -193,9 +226,11 @@
       abr[k] = Object.assign({}, best, { m, sure: !!okC || cnt.get(best.b) >= 2 });
     }
     const check = Object.assign({}, results.find(r => r.check.okVor) ? results.find(r => r.check.okVor).check : results[0].check);
+    // Merkmale: je Feld der häufigste gelesene Wert
+    const profil = {}; [...new Set(results.flatMap(r => Object.keys(r.profil || {})))].forEach(k => { const cnt = new Map(); results.forEach(r => { if (r.profil && r.profil[k] != null) { const v = JSON.stringify(r.profil[k]); cnt.set(v, (cnt.get(v) || 0) + 1); } }); profil[k] = JSON.parse([...cnt.entries()].sort((a, b) => b[1] - a[1])[0][0]); });
     const mk = results.find(r => r.monatKey);
-    return { abr, check, raw: results[0].raw, monatKey: mk ? mk.monatKey : null, monat: mk ? mk.monat : null };
+    return { abr, check, raw: results[0].raw, monatKey: mk ? mk.monatKey : null, monat: mk ? mk.monat : null, profil };
   }
   const allSure = r => Object.entries(r.abr).every(([k, v]) => k === "summeLfd" || v.ok) && r.check.okVor && (r.check.ueberw == null || r.check.okNet);
-  root.AbrOCR = { parse, parseLeft, parseRight, combine, allSure };
+  root.AbrOCR = { parseProfile, parse, parseLeft, parseRight, combine, allSure };
 })(typeof window !== "undefined" ? window : globalThis);

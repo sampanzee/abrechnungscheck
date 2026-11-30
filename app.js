@@ -1,6 +1,6 @@
 // Abrechnungscheck – Oberfläche, Speicher, Einrichtung, Netto, Tarif-Editor, Fotoerkennung
 "use strict";
-const APP_VERSION = "1.8.0";
+const APP_VERSION = "1.9.0";
 const KEY = "abrcheck.app.v1";
 
 const DEF_SET = {
@@ -426,6 +426,7 @@ function loadViv(text) {
   if (S.pendingAbr && S.pendingAbr[key]) { S.months[key].abr = Object.assign({}, S.months[key].abr || {}, S.pendingAbr[key]); delete S.pendingAbr[key]; extra = ` Die schon fotografierte Abrechnung ${abrName(key)} ist jetzt zugeordnet.`; }
   S.cur = key;
   quickMsg(`Vivendi ${monthName(key)} geladen${old ? " (ersetzt)" : ""}. Zugehörige Abrechnung: ${abrName(key)}.${extra}`);
+  if (wzPdf && $("wizard").open) { wzPdf = false; wzFound = (wzFound ? wzFound + "<br>" : "") + `Vivendi ${esc(monthName(key))} geladen: ${de(+S.set.woStd)} Std/Woche, ${de(+S.set.tagStd)} Std/Tag.`; wzRender(); }
   if (p.wochenStd) S.set.woStd = p.wochenStd; if (p.tagStd) S.set.tagStd = p.tagStd;
   save(); buildSettings(); buildAbr(); render();
   $("sec-viv").open = false; window.scrollTo({ top: 0, behavior: "smooth" });
@@ -686,24 +687,82 @@ if (S.steuer) { Object.assign(Lohnsteuer.PARAM, S.steuer.ls || {}); Object.assig
 
 // ---------- Einrichtungs-Dialog ----------
 const WZ = [
-  { t: "Willkommen", html: () => `<p>In ein paar Schritten richtest du den Abrechnungscheck für dich ein. Du brauchst dazu eine aktuelle <b>Gehaltsmitteilung</b>, dort stehen fast alle Angaben.</p><div class="help">Alles bleibt auf diesem Gerät. Wenn du etwas nicht weißt, lass den Vorschlag stehen. Du kannst alles später unter „Einstellungen“ ändern.</div>` },
+  { t: "Willkommen", html: () => `<p>In ein paar Schritten richtest du den Abrechnungscheck für dich ein. Alles bleibt auf diesem Gerät.</p>
+    <div class="help"><b>Schnellstart:</b> Fotografiere eine aktuelle Gehaltsmitteilung (Seite 1). Die App liest daraus Entgeltgruppe, Stufe, Stunden, Steuerklasse, Kinder, Krankenkasse und Abzüge und trägt sie in den nächsten Schritten schon ein. Mit dem Vivendi-PDF kommen noch die Stunden pro Tag dazu. Du prüfst danach nur noch.</div>
+    <input type="file" id="wzCam" class="vh" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
+    <input type="file" id="wzGal" class="vh" accept="image/*" tabindex="-1" aria-hidden="true">
+    <div class="btns"><button type="button" id="wzCamBtn">Gehaltsmitteilung fotografieren</button><button type="button" class="sec" id="wzGalBtn">Foto aus Galerie</button><button type="button" class="sec" id="wzPdfBtn">Vivendi-PDF laden</button></div>
+    <div class="status" id="wzStatus" ${wzFound ? "" : "hidden"}>${wzFound || ""}</div>
+    <p class="hint">Ohne Foto geht es auch: dann mit „Weiter“ alles von Hand eintragen. Die App sagt bei jedem Feld, wo es auf der Gehaltsmitteilung steht.</p>` },
   { t: "Tarif und Arbeitszeit", keys: ["grp", "stf", "woStd"], help: "Auf der Gehaltsmitteilung links unter „1. Tarif“: „Tar-Grp“ ist die Entgeltgruppe, „Stf“ die Stufe und „TZ-Zähl“ deine Wochenstunden." },
   { t: "Zulagen", keys: ["kinder", "schicht", "vl", "nefAb"], help: "Links in der Spalte „lfd. Monat“: „JLL Kinderzulage“, „JLL VL Zulage“. Die Schichtzulage steht unter „Vormonate“." },
   { t: "Steuer", keys: ["stkl", "zkf", "kist"], help: "In der Kopfzeile der Gehaltsmitteilung: „St Kl“ (Steuerklasse), „Konf“ (Konfession, leer = keine Kirchensteuer) und „Kinder-Freib.“." },
   { t: "Krankenversicherung", keys: ["kvArt", "kvz", "pvKinder", "pvKinderlos"], help: "Den Zusatzbeitrag nennt deine Krankenkasse auf ihrer Website (AOK Niedersachsen 2026: 2,98 %). Für die Pflegeversicherung zählen Kinder unter 25 Jahren." },
   { t: "Altersvorsorge und Abzüge", keys: ["versorgungswerk", "bveSatz", "zvSatz", "entgeltumwandlung", "vwlSparrate", "agZuschussFrei"], help: "Rechts auf der Gehaltsmitteilung: „Gesamtbeitrag BVE“ (Versorgungswerk), „AN-Beitrag ZV“, „UnterstützKasse“ (Entgeltumwandlung), „Vw-Leistung“ (VL-Sparrate). Links „NNN Zuschuss Betr.“ (steuerfreier Zuschuss)." },
-  { t: "Fertig", html: () => `<p>Geschafft. So geht es weiter:</p><ol style="margin:0;padding-left:20px"><li>Unter <b>1 · Vivendi-Monatsauswertung</b> das PDF eines Monats laden.</li><li>Unter <b>2 · Gehaltsmitteilung</b> die Abrechnung zwei Monate später fotografieren.</li></ol><div class="help">Auf dem Handy kannst du die App über das Browser-Menü „Zum Startbildschirm hinzufügen“ wie eine normale App öffnen. Sie funktioniert dann auch offline.</div>` }
+  { t: "Fertig", html: () => `<p>Geschafft. So geht es weiter:</p><ol style="margin:0;padding-left:20px"><li>Oben mit <b>Vivendi-PDF laden</b> die Monatsauswertung eines Monats laden.</li><li>Mit <b>Abrechnung fotografieren</b> die Gehaltsmitteilung zwei Monate später dazu.</li></ol><div class="help">Auf dem Handy kannst du die App über das Browser-Menü „Zum Startbildschirm hinzufügen“ wie eine normale App öffnen. Sie funktioniert dann auch offline.</div>` }
 ];
-let wzStep = 0;
+let wzStep = 0, wzFound = "";
+// Merkmale aus der fotografierten Gehaltsmitteilung in die Einstellungen übernehmen; gibt die übernommenen Felder zurück
+function applyProfil(P, monatKey) {
+  const got = [], set = (k, v, txt) => { if (v == null || v === "" || Number.isNaN(v)) return; S.set[k] = v; got.push(txt); };
+  if (P.grp && GRUPPEN.includes(P.grp)) set("grp", P.grp, `Entgeltgruppe ${P.grp}`);
+  if (P.stf) set("stf", String(P.stf), `Stufe ${P.stf}`);
+  if (P.woStd && P.woStd > 5 && P.woStd <= 48) set("woStd", P.woStd, `${de(P.woStd)} Std/Woche`);
+  const tz = (+S.set.woStd || VOLLZEIT) / VOLLZEIT;
+  const [y, m] = monatKey ? monatKey.split("-").map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1];
+  if (P.kinderzulage) { const k = byDate(KINDER, y, m); if (k) { const n = Math.round(P.kinderzulage / (k.v * tz)); if (n >= 1 && n <= 10) set("kinder", n, `${n} ${n === 1 ? "Kind" : "Kinder"} mit Kinderzulage`); } } else if (P.entgelt) set("kinder", 0, "keine Kinderzulage");
+  if (P.schichtzulage) { const sz = byDate(SCHICHT, y, m); if (sz) { const d18 = Math.abs(P.schichtzulage - sz["18"] * tz), d13 = Math.abs(P.schichtzulage - sz["13"] * tz); set("schicht", d18 <= d13 ? "18" : "13", `Schichtzulage (${d18 <= d13 ? "18" : "13"}-Std-Schichtarbeit)`); } }
+  if (P.vl != null) set("vl", P.vl, `VL-Zulage ${de(P.vl)} €`);
+  if (P.stkl) set("stkl", P.stkl, `Steuerklasse ${["I", "II", "III", "IV", "V", "VI"][+P.stkl - 1]}`);
+  if (P.zkf != null) set("zkf", P.zkf, `Kinderfreibeträge ${de(P.zkf, 1)}`);
+  if (P.kist) set("kist", P.kist, P.kist === "0" ? "keine Kirchensteuer" : "Kirchensteuer 9 %");
+  if (P.kvAN) {
+    set("kvArt", "gkv", `gesetzlich versichert${P.kasse ? " (" + P.kasse + ")" : ""}`);
+    const kvBrutto = P.kvAN / 0.073;
+    if (P.zbAN) { const z = Math.round(P.zbAN / kvBrutto * 200 * 100) / 100; if (z > 0 && z < 6) set("kvz", z, `Zusatzbeitrag ${de(z)} %`); }
+    if (P.bveGesamt) { const b = Math.round(P.bveGesamt / kvBrutto * 1000) / 10; if (b > 10 && b < 25) set("bveSatz", b, `Versorgungswerk ${de(b, 1)} %`); }
+  }
+  if (P.pvKinder != null) set("pvKinder", P.pvKinder, `Pflegeversicherung: ${P.pvKinderlos ? "kinderlos" : P.pvKinder + (P.pvKinder >= 5 ? " oder mehr" : "") + " Kind" + (P.pvKinder === 1 ? "" : "er")} (PV-Satz ${de(P.pvSatz)} %)`);
+  if (P.pvKinderlos != null) S.set.pvKinderlos = !!P.pvKinderlos;
+  if (P.bveGesamt) set("versorgungswerk", "1", "Ärzteversorgung (Versorgungswerk)"); else if (P.rvAN) set("versorgungswerk", "0", "Deutsche Rentenversicherung");
+  if (P.zvAN && P.entgelt) { const z = Math.round(P.zvAN / P.entgelt * 10000) / 100; if (z > 0 && z < 5) set("zvSatz", z, `Zusatzversorgung ${de(z)} %`); }
+  set("entgeltumwandlung", P.unterstuetzung || 0, P.unterstuetzung ? `Entgeltumwandlung ${de(P.unterstuetzung)} €` : "keine Entgeltumwandlung");
+  set("vwlSparrate", P.vwl || 0, P.vwl ? `VL-Sparrate ${de(P.vwl)} €` : "keine VL-Sparrate");
+  set("agZuschussFrei", P.nnn || 0, P.nnn ? `steuerfreier Zuschuss ${de(P.nnn)} €` : "kein steuerfreier Zuschuss");
+  save(); buildSettings();
+  return got;
+}
+async function wzPhoto(e) {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  const st = $("wzStatus"); st.hidden = false; st.className = "status";
+  try {
+    const r = await PayslipOCR.readPayslip(f, t => { st.textContent = t; });
+    const got = applyProfil(r.profil || {}, r.monatKey);
+    // Beträge der Abrechnung nicht verlieren: dem Arbeitsmonat zuordnen bzw. merken, bis das PDF da ist
+    if (r.monatKey && Object.keys(r.abr).length) {
+      const w = neighbour(r.monatKey, -2), vals = {}; for (const [k, v] of Object.entries(r.abr)) if (k !== "summeLfd" && v.b) vals[k] = { m: v.m || "", b: v.b };
+      if (r.check && r.check.summeLfd != null) vals.bruLfd = { b: r.check.summeLfd.toFixed(2).replace(".", ",") }; if (r.check && r.check.summeVor != null) vals.bruVor = { b: r.check.summeVor.toFixed(2).replace(".", ",") };
+      if (S.months[w] && S.months[w].vivText) S.months[w].abr = Object.assign({}, S.months[w].abr || {}, vals); else { S.pendingAbr = S.pendingAbr || {}; S.pendingAbr[w] = vals; }
+      save();
+    }
+    wzFound = got.length ? `Erkannt${r.monat ? " (Gehaltsmitteilung " + esc(r.monat) + ")" : ""}: ${got.map(esc).join(" · ")}. Bitte in den nächsten Schritten kurz prüfen.` : "Auf dem Foto wurde nichts erkannt. Versuch es noch einmal von oben bei gutem Licht oder trag die Werte von Hand ein.";
+    wzRender();
+  } catch (err) { st.className = "status err"; st.textContent = "Das Foto ließ sich nicht auswerten: " + err.message; }
+}
 function wzRender() {
   const s = WZ[wzStep];
   $("wzBody").innerHTML = `<span class="steps">Schritt ${wzStep + 1} von ${WZ.length}</span><h2 id="wzTitle">${s.t}</h2>
     ${s.html ? s.html() : `<div class="grid2">${s.keys.map(k => fieldHtml(k, "wz-")).join("")}</div><div class="help">${s.help}</div>${s.keys.map(k => `<details><summary class="muted" style="cursor:pointer;font-size:.82rem">Hilfe zu „${SET_FIELDS[k].l}“</summary><p class="hint">${esc(SET_FIELDS[k].help)}</p></details>`).join("")}`}
     <div class="nav"><button type="button" class="sec" id="wzBack" ${wzStep === 0 ? "hidden" : ""}>Zurück</button><span></span><button type="button" id="wzNext">${wzStep === WZ.length - 1 ? "Los geht's" : "Weiter"}</button></div>`;
 }
-function openWizard() { wzStep = 0; wzRender(); $("wizard").showModal(); }
+let wzPdf = false;
+function openWizard() { wzStep = 0; wzFound = ""; wzRender(); $("wizard").showModal(); }
 $("wzBody").addEventListener("change", e => { if (e.target.dataset.k) { readField(e.target); save(); if (e.target.dataset.k === "grp") wzRender(); } });
+$("wzBody").addEventListener("change", e => { if (e.target.id === "wzCam" || e.target.id === "wzGal") wzPhoto(e); });
 $("wzBody").addEventListener("click", e => {
+  if (e.target.id === "wzCamBtn") $("wzCam").click();
+  if (e.target.id === "wzGalBtn") $("wzGal").click();
+  if (e.target.id === "wzPdfBtn") { wzPdf = true; $("pdf").click(); }
   if (e.target.id === "wzBack") { wzStep = Math.max(0, wzStep - 1); wzRender(); }
   if (e.target.id === "wzNext") {
     $("wzBody").querySelectorAll("[data-k]").forEach(readField); save();
@@ -720,6 +779,11 @@ const offlineTxt = () => { if (!offlineState) return "wird geprüft …"; const 
 
 // ---------- Neuigkeiten und Anleitung ----------
 const CHANGELOG = [
+  { v: "1.9.0", items: [
+    "Einrichtung mit Schnellstart: Gehaltsmitteilung fotografieren, und die App trägt Gruppe, Stufe, Stunden, Steuerklasse, Kinder, Krankenkasse und Abzüge selbst ein.",
+    "Alle Dienstkürzel aus der Vivendi-Dienstliste sind jetzt hinterlegt, z. B. NEF 1, ITW, Nacht- und Spätdienste, Feiertagsfolgen der DKF.",
+    "Krank ist nicht gleich krank: Krank ohne Bezüge, Wiedereingliederung und Kind krank zählen nicht mehr für den Krankheitsaufschlag.",
+    "ITW wird wie NEF 3 geprüft (Bereitschaft bis 20 Uhr)."] },
   { v: "1.8.0", items: [
     "Rettungsdienst: Unter „2 · Gehaltsmitteilung“ gibt es jetzt getrennte Zähler für NEF 1, NEF 3 und ITW. Sie stehen in jedem Monat, auch wenn Vivendi nichts davon zeigt.",
     "Der Einsatzzuschlag wird aus allen Zählern zusammen erwartet. Für ITW trägst du den Satz unter „Tarifwerte“ ein, sobald er bekannt ist."] },
