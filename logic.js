@@ -332,7 +332,7 @@ const POSTEN = [
   { key: "bdzz", label: "Bereitschaftsdienstzuschlag", code: "JLL ZZ Stufe D3", kind: "calc", viv: ["BD"], own: "bdW", unit: "Std", rate: (t, g) => t.std[g].bdz, rateTxt: () => "15 % je gewertete Std" },
   { key: "ftbd", label: "Feiertag im BD", code: "JLL FZZ Stufe II/III", kind: "calc", vivRe: /^FT BD/, own: "ftbdW", unit: "Std", rate: (t, g) => r2(bdRate(t, g) * 0.25), rateTxt: () => "25 % je gewertete Std" },
   { key: "vtz", label: "Vertretungszuschlag", code: "JLL Vertretungsz.", kind: "vtz" },
-  { key: "nef", label: "Einsatzzuschlag Rettungsdienst", code: "Einsatzzuschlag NEF", kind: "nef", unit: "Einsätze" },
+  { key: "nef", label: "Einsatzzuschlag Rettungsdienst", code: "Einsatzzuschlag", kind: "nef", unit: "Einsätze" },
   { key: "uezz", label: "Überstunden-Zuschlag", code: "JLL Überstd-ZZ", kind: "calc", viv: ["ÜSZZ"], unit: "Std",
     rate: (t, g, s) => { const a = t.ue[g]; return a ? a[Math.min(s.stf, a.length) - 1] : null; }, rateTxt: (t, g, s) => `15 %, Tabelle 1b Stufe ${Math.min(s.stf, (t.ue[g] || []).length)}` },
   { key: "url", label: "Urlaubsaufschlag", code: "JLL Url.-Aufschlag", kind: "calc", viv: ["U"], own: "urlaub", unit: "Tage", rate: (t, g, s, v) => urlRateOf(v), rateTxt: (t, g, s, v) => urlRateTxt(v) },
@@ -354,6 +354,8 @@ function zgRate(t, g, s, v) {
 const NEF3_BD = 4.3;
 // Einsatzzuschlag Rettungsdienst je Einsatz (TV DN Teil C V § 2 Abs. 2), steuer- und SV-pflichtig, nicht zusatzversorgungsfähig
 let NEF = [{ ab: "2026-01-01", v: 24.14 }, { ab: "2026-07-01", v: 24.62 }, { ab: "2027-01-01", v: 24.87 }, { ab: "2027-07-01", v: 25.59 }];
+// ITW: Vergütung noch offen, Satz in den Tarifwerten eintragen
+let ITW = [];
 let VZ_MAP = { "1a": 50, "1b": 60, "2a": 100, "2b": 120, "3a": 50, "3b": 60, "RB": 30 };
 function vzAusserhalb(t) {
   if (isFeiertag(t.date)) return true;
@@ -403,21 +405,28 @@ function pruefen(viv, own, set, abr, meta) {
       rows.push(row); continue;
     }
     if (p.kind === "nef") {
-      const tage = viv.tage.filter(t => /^NEF/.test(t.ist || "")), n = meta.nefEinsaetze === "" || meta.nefEinsaetze == null ? null : num(String(meta.nefEinsaetze));
-      if (!tage.length && aB == null && !n) continue;
-      if (tage.length) row.notes.push(`NEF-Dienste laut Vivendi: ${tage.map(t => `${t.ist} am ${wdOf(t.date)} ${dm(t.date)}`).join(", ")}`);
-      if (meta.nefSammeln) {
-        row.exp = 0; row.formula = "NEF-Fahrten zum Sammeln: BD-Stunden ja, Einsatzzuschlag nein";
-        row.status = aB == null || Math.abs(aB) < 0.005 ? "ok" : "bad";
-        if (aB) row.notes.push({ bad: true, t: "Im Monat ist „NEF nur zum Sammeln“ angehakt, die Abrechnung zahlt aber einen Einsatzzuschlag." });
-        rows.push(row); continue;
+      // Einsätze je Art aus den eigenen Formularen; NEF 1 und NEF 3: Einsatzzuschlag TV DN, ITW: eigener Satz (Tarifwerte)
+      const E = meta.einsaetze || {}, cnt = k => E[k] === "" || E[k] == null ? null : num(String(E[k]));
+      const arten = [{ k: "nef1", l: "NEF 1", list: NEF, sammeln: true }, { k: "nef3", l: "NEF 3", list: NEF, sammeln: true }, { k: "itw", l: "ITW", list: ITW, sammeln: false }];
+      const tage = viv.tage.filter(t => /^(NEF|ITW)/i.test(t.ist || ""));
+      const any = arten.some(a => cnt(a.k) != null);
+      if (!tage.length && aB == null && !any) continue;
+      if (tage.length) row.notes.push(`Rettungsdienst laut Vivendi: ${tage.map(t => `${t.ist} am ${wdOf(t.date)} ${dm(t.date)}`).join(", ")}`);
+      if (!any) { row.notes.push("Trag unter „2 · Gehaltsmitteilung“ bei „Rettungsdienst-Einsätze“ die Zahlen aus deinen Einsatzformularen ein, dann wird der Zuschlag geprüft."); rows.push(row); continue; }
+      let sum = 0, nSum = 0, parts = [], missing = [];
+      for (const a of arten) {
+        const n = cnt(a.k); if (n == null || n === 0) continue;
+        if (a.sammeln && meta.nefSammeln) { parts.push(`${a.l}: ${de(n, 0)} × 0 € (nur Sammeln)`); continue; }
+        const z = byDate(a.list, viv.jahr, viv.monat);
+        if (!z) { missing.push(a.l); continue; }
+        sum += n * z.v; nSum += n; parts.push(`${a.l}: ${de(n, 0)} × ${eur(z.v)}`);
       }
-      const z = byDate(NEF, viv.jahr, viv.monat);
-      if (n == null) { row.notes.push("Trag unter „2 · Gehaltsmitteilung“ die Zahl deiner NEF-Einsätze in diesem Monat ein (aus dem Einsatzformular), dann wird der Zuschlag geprüft."); if (z) row.notes.push(`Satz: ${eur(z.v)} je Einsatz.`); rows.push(row); continue; }
-      row.q = n;
-      if (!z) { row.notes.push("Kein Satz für diesen Monat hinterlegt (Tarifwerte → Einsatzzuschlag)."); rows.push(row); continue; }
-      fixRow(row, r2(n * z.v), `${de(n, 0)} ${n === 1 ? "Einsatz" : "Einsätze"} × ${eur(z.v)} (TV DN Teil C V § 2)`);
-      if (aM != null && Math.abs(aM - n) > 0.005) { row.status = "bad"; row.notes.push({ bad: true, t: `Abrechnung führt ${de(aM, 0)} Einsätze, eingetragen sind ${de(n, 0)}.` }); }
+      if (missing.length) { row.notes.push(`Für ${missing.join(", ")} ist noch kein Satz hinterlegt (Tarifwerte → Einsatzzuschlag). Dieser Teil wird nicht geprüft.`); if (!parts.length) { rows.push(row); continue; } }
+      row.q = nSum;
+      fixRow(row, r2(sum), parts.join(" + ") + (meta.nefSammeln ? "" : " (TV DN Teil C V § 2)"));
+      if (missing.length && row.status === "bad") row.status = "open";
+      if (aM != null && !missing.length && Math.abs(aM - nSum) > 0.005) { row.status = "bad"; row.notes.push({ bad: true, t: `Abrechnung führt ${de(aM, 0)} Einsätze, eingetragen sind ${de(nSum, 0)}.` }); }
+      if (meta.nefSammeln && aB) row.notes.push({ bad: true, t: "NEF ist in diesem Monat „nur zum Sammeln“, die Abrechnung zahlt aber einen Einsatzzuschlag. Prüf, ob der Haken stimmt." });
       row.notes.push("Entfällt nur, wenn du für den Rettungsdienst anderweitig Geld bekommst (z. B. Liquidation, Zahlung des Rettungsdienstträgers).");
       rows.push(row); continue;
     }
@@ -481,7 +490,7 @@ function pruefen(viv, own, set, abr, meta) {
 }
 
 // Standardwerte sichern und Tarif tauschen (Tarif-Editor)
-const DEFAULT_TARIF = JSON.parse(JSON.stringify({ tarif: TARIF, schicht: SCHICHT, kinder: KINDER, bdStufe: BD_STUFE, vz: VZ_MAP, nef: NEF }));
+const DEFAULT_TARIF = JSON.parse(JSON.stringify({ tarif: TARIF, schicht: SCHICHT, kinder: KINDER, bdStufe: BD_STUFE, vz: VZ_MAP, nef: NEF, itw: ITW }));
 function setTarif(d) {
   d = d || DEFAULT_TARIF;
   TARIF = JSON.parse(JSON.stringify(d.tarif)).sort((a, b) => a.ab < b.ab ? -1 : 1);
@@ -489,4 +498,5 @@ function setTarif(d) {
   KINDER = JSON.parse(JSON.stringify(d.kinder)).sort((a, b) => a.ab < b.ab ? -1 : 1);
   BD_STUFE = Object.assign({}, d.bdStufe); VZ_MAP = Object.assign({}, d.vz);
   NEF = JSON.parse(JSON.stringify(d.nef || DEFAULT_TARIF.nef)).sort((a, b) => a.ab < b.ab ? -1 : 1);
+  ITW = JSON.parse(JSON.stringify(d.itw || [])).filter(x => x.ab && x.v != null).sort((a, b) => a.ab < b.ab ? -1 : 1);
 }

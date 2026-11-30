@@ -91,9 +91,15 @@
       <p class="hint">Am einfachsten oben über „Abrechnung fotografieren“. Oder von Hand eintragen: Posten aus der Spalte „Vormonate“ (Stunden bzw. Tage und Betrag), Entgelt und Kinderzulage aus „lfd. Monat“. Leere Felder werden nicht geprüft. Die beiden Zeilen „ZZ während BD“ gehören zu Na&nbsp;1 und Na&nbsp;2. „JNN Oster/Pfingst“ und „JNN 1. Mai/Weihn“ zählen zum Feiertag, alle „FZZ Stufe“-Zeilen zusammen zu „Feiertag im BD“.</p>
       <label class="check" for="planSpaet"><input type="checkbox" id="planSpaet"> Dienstplan für diesen Monat zu spät veröffentlicht (weniger als 6 Wochen vorher)</label>
       <label class="check" for="bzMonth"><input type="checkbox" id="bzMonth"> Nur Dienste zählen, Abrechnung nicht prüfen (z.&nbsp;B. Monate vor Juni 2026 mit 4-Wochen-Berechnungszeiträumen)</label>
-      <div class="nefbox" id="nefBox" hidden>
-        <label class="check" for="nefSammeln"><input type="checkbox" id="nefSammeln"> NEF-Dienste in diesem Monat nur zum Sammeln von Fahrten (kein Einsatzzuschlag, BD-Stunden zählen trotzdem)</label>
-        <label class="f" for="nefEinsaetze">Anzahl NEF-Einsätze in diesem Monat<input id="nefEinsaetze" class="num" inputmode="numeric" placeholder="aus dem Einsatzformular"></label>
+      <div class="nefbox" id="nefBox">
+        <b>Rettungsdienst-Einsätze in diesem Arbeitsmonat</b>
+        <span class="hint">Aus deinen Einsatzformularen. Leer lassen, wenn du keine hattest.</span>
+        <div class="einsatzgrid">
+          <label class="f" for="ein-nef1">NEF 1<input id="ein-nef1" data-ein="nef1" class="num" inputmode="numeric" placeholder="0"></label>
+          <label class="f" for="ein-nef3">NEF 3<input id="ein-nef3" data-ein="nef3" class="num" inputmode="numeric" placeholder="0"></label>
+          <label class="f" for="ein-itw">ITW<input id="ein-itw" data-ein="itw" class="num" inputmode="numeric" placeholder="0"></label>
+        </div>
+        <label class="check" for="nefSammeln"><input type="checkbox" id="nefSammeln"> NEF in diesem Monat nur zum Sammeln von Fahrten (kein Einsatzzuschlag, BD-Stunden zählen trotzdem)</label>
       </div>
       <div class="abr" id="abrForm"></div>
       <div class="abr">
@@ -180,7 +186,7 @@
     <details><summary><b>6. Besondere Fälle</b></summary>
       <p><b>Dienstplan zu spät:</b> Haken unter „2 · Gehaltsmitteilung“, wenn der Plan weniger als 6 Wochen vorher kam.</p>
       <p><b>Nur Dienste zählen:</b> für alte Monate, die nicht geprüft werden sollen. Sie zählen trotzdem für die BD-Regeln und den Zusatzurlaub.</p>
-      <p><b>NEF:</b> Anzahl der Einsätze unter „2 · Gehaltsmitteilung“ eintragen. Fährst du nur zum Sammeln, den Haken setzen oder in den Einstellungen „NEF regulär ab“ eintragen.</p>
+      <p><b>Rettungsdienst:</b> Anzahl der Einsätze je Art (NEF 1, NEF 3, ITW) unter „2 · Gehaltsmitteilung“ eintragen. Fährst du nur zum Sammeln, den Haken setzen oder in den Einstellungen „NEF regulär ab“ eintragen.</p>
       <p><b>Unbekannte Dienstkürzel:</b> Unter „Dienstkürzel“ kannst du jedem Kürzel eine Bedeutung und Regel geben.</p></details>
     <details><summary><b>7. Zusatzurlaub und Arbeitszeitkonto</b></summary>
       <p>Unter <b>Gespeicherte Monate</b> zählt die App deine BD im Halbjahr (ab 30 gibt es einen Tag) und deine Nachtstunden im Jahr (je 110 Std ein Tag, höchstens 4).</p></details>

@@ -1,6 +1,6 @@
 // Abrechnungscheck – Oberfläche, Speicher, Einrichtung, Netto, Tarif-Editor, Fotoerkennung
 "use strict";
-const APP_VERSION = "1.7.0";
+const APP_VERSION = "1.8.0";
 const KEY = "abrcheck.app.v1";
 
 const DEF_SET = {
@@ -46,11 +46,13 @@ function evalMonthRaw(key) {
   const c0 = win.reduce((x, k) => x + (S.months[k] && vivOf(k) ? bdTage(vivOf(k)) : 0), 0);
   const ctx = { rates, c0, known: !miss.length, missing: miss.map(monthName).join(", "), planSpaet: !!S.months[key].planSpaet, kurz: S.months[key].kurz || {}, nefSammeln: nefSammelnOf(key) };
   const own = nachzaehlen(viv, setForLogic(), S.codes, vivOf(neighbour(key, -1)), vivOf(neighbour(key, 1)), ctx);
-  const rows = S.months[key].bz ? [] : pruefen(viv, own, setForLogic(), S.months[key].abr || {}, { nefSammeln: nefSammelnOf(key), nefEinsaetze: S.months[key].nefEinsaetze });
+  const rows = S.months[key].bz ? [] : pruefen(viv, own, setForLogic(), S.months[key].abr || {}, { nefSammeln: nefSammelnOf(key), einsaetze: einsaetzeOf(key) });
   return { viv, own, rows };
 }
 // NEF nur zum Sammeln: im Monat angehakt, sonst alle Monate vor „NEF regulär ab“ aus den Einstellungen
 const nefSammelnOf = k => { const m = S.months[k] || {}; if (m.nefSammeln != null) return !!m.nefSammeln; return !!(S.set.nefAb && k < S.set.nefAb); };
+// Einsätze je Art; ältere Daten hatten nur ein Feld (NEF 3)
+const einsaetzeOf = k => { const m = S.months[k] || {}; if (m.einsaetze) return m.einsaetze; return m.nefEinsaetze != null ? { nef3: m.nefEinsaetze } : {}; };
 const setForLogic = () => Object.assign({}, S.set, { stf: +S.set.stf, kinder: +S.set.kinder || 0 });
 
 const $ = id => document.getElementById(id);
@@ -213,8 +215,7 @@ function buildAbr() {
   $("planSpaet").checked = !!S.months[S.cur].planSpaet;
   $("bzMonth").checked = !!S.months[S.cur].bz;
   $("nefSammeln").checked = nefSammelnOf(S.cur);
-  $("nefEinsaetze").value = S.months[S.cur].nefEinsaetze ?? "";
-  $("nefBox").hidden = !(vivOf(S.cur) || { tage: [] }).tage.some(t => /^NEF/.test(t.ist || "")) && !S.months[S.cur].nefEinsaetze && S.months[S.cur].nefSammeln == null;
+  { const e = einsaetzeOf(S.cur); document.querySelectorAll("[data-ein]").forEach(el => { el.value = e[el.dataset.ein] ?? ""; }); }
   for (const k of ["netLfd", "netVor", "nnlL", "nnlV", "bruLfd", "bruVor"]) $(k).value = (abr[k] || {}).b || "";
 }
 function readAbr() {
@@ -544,7 +545,7 @@ $("abrForm").addEventListener("input", () => { readAbr(); render(); });
 $("planSpaet").addEventListener("change", e => { S.months[S.cur].planSpaet = e.target.checked; save(); render(); });
 $("bzMonth").addEventListener("change", e => { S.months[S.cur].bz = e.target.checked; save(); render(); });
 $("nefSammeln").addEventListener("change", e => { S.months[S.cur].nefSammeln = e.target.checked; save(); render(); });
-$("nefEinsaetze").addEventListener("input", e => { const v = e.target.value.trim(); if (v === "") delete S.months[S.cur].nefEinsaetze; else S.months[S.cur].nefEinsaetze = Math.max(0, Math.round(num(v) ?? 0)); save(); render(); });
+$("nefBox").addEventListener("input", e => { const k = e.target.dataset.ein; if (!k) return; const m = S.months[S.cur]; m.einsaetze = Object.assign({}, einsaetzeOf(S.cur)); delete m.nefEinsaetze; const v = e.target.value.trim(); if (v === "") delete m.einsaetze[k]; else m.einsaetze[k] = Math.max(0, Math.round(num(v) ?? 0)); save(); render(); });
 
 // ---------- Sicherung ----------
 function backupJson() { return JSON.stringify({ app: "abrechnungscheck", version: 3, exportiert: new Date().toISOString(), set: S.set, codes: S.codes, months: S.months, urlBase: S.urlBase, tarif: S.tarif, pendingAbr: S.pendingAbr || {} }); }
@@ -622,7 +623,9 @@ function buildTarif() {
       ${d.kinder.map((s, i) => `<tr><td><input type="date" data-tl="kinder.${i}.ab" value="${s.ab}"></td><td><input class="num" data-tl="kinder.${i}.v" value="${esc(de(s.v))}"></td></tr>`).join("")}</tbody></table></div>
     <div class="tbl"><table class="edit"><thead><tr><th>Gültig ab</th><th>Einsatzzuschlag Rettungsdienst je Einsatz</th></tr></thead><tbody>
       ${(d.nef || DEFAULT_TARIF.nef).map((x, i) => `<tr><td><input type="date" data-tl="nef.${i}.ab" value="${x.ab}"></td><td><input class="num" data-tl="nef.${i}.v" value="${esc(de(x.v))}"></td></tr>`).join("")}</tbody></table></div>
-    <div class="btns"><button type="button" class="sec small" data-addrow="schicht">Zeile Schichtzulage</button><button type="button" class="sec small" data-addrow="kinder">Zeile Kinderzulage</button><button type="button" class="sec small" data-addrow="nef">Zeile Einsatzzuschlag</button></div>
+    <div class="tbl"><table class="edit"><thead><tr><th>Gültig ab</th><th>ITW je Einsatz (noch offen)</th></tr></thead><tbody>
+      ${(d.itw && d.itw.length ? d.itw : [{ ab: "", v: null }]).map((x, i) => `<tr><td><input type="date" data-tl="itw.${i}.ab" value="${x.ab || ""}"></td><td><input class="num" data-tl="itw.${i}.v" value="${x.v == null ? "" : esc(de(x.v))}" placeholder="Satz eintragen"></td></tr>`).join("")}</tbody></table></div>
+    <div class="btns"><button type="button" class="sec small" data-addrow="schicht">Zeile Schichtzulage</button><button type="button" class="sec small" data-addrow="kinder">Zeile Kinderzulage</button><button type="button" class="sec small" data-addrow="nef">Zeile Einsatzzuschlag</button><button type="button" class="sec small" data-addrow="itw">Zeile ITW</button></div>
     <h3 class="eyebrow" style="margin:0">Vertretungszuschlag (€) und BD-Bewertung (%)</h3>
     <div class="inline">${Object.entries(d.vz).map(([k, v]) => `<label class="f">VZ ${esc(k)}<input class="num" data-tl="vz.${k}" value="${esc(de(v))}"></label>`).join("")}</div>
     <div class="inline">${Object.entries(d.bdStufe).map(([k, v]) => `<label class="f">BD Stufe ${esc(k)}<input class="num" data-tl="bdStufe.${k}" value="${esc(de(v, 0))}"></label>`).join("")}</div>
@@ -654,7 +657,7 @@ $("tarifBody").addEventListener("change", e => {
   if (el.dataset.tl) {
     const [a, b, c] = el.dataset.tl.split(".");
     if (a === "vz" || a === "bdStufe") d[a][b] = num(el.value) ?? 0;
-    else { if (!d[a]) d[a] = JSON.parse(JSON.stringify(DEFAULT_TARIF[a])); d[a][+b][c] = c === "ab" ? el.value : num(el.value); }
+    else { if (!d[a]) d[a] = JSON.parse(JSON.stringify(DEFAULT_TARIF[a] || [])); if (!d[a][+b]) d[a][+b] = { ab: "", v: null }; d[a][+b][c] = c === "ab" ? el.value : num(el.value); }
     saveTarif(d); return;
   }
   if (el.dataset.ls) { const [y, k] = el.dataset.ls.split("."); Lohnsteuer.PARAM[y][k] = num(el.value) ?? 0; S.steuer = { ls: Lohnsteuer.PARAM, sv: Netto.SV }; save(); render(); return; }
@@ -671,7 +674,7 @@ $("tarifBody").addEventListener("click", e => {
   }
   if (id === "tarifDel") { const d = curTarifData(); if (d.tarif.length < 2) return; d.tarif.sort((a, b) => a.ab < b.ab ? -1 : 1); d.tarif.splice(tarifIdx, 1); tarifIdx = Math.max(0, tarifIdx - 1); saveTarif(d); }
   if (id === "tarifReset") { S.tarif = null; setTarif(null); tarifIdx = null; save(); buildTarif(); render(); }
-  if (e.target.dataset.addrow) { const d = curTarifData(), k = e.target.dataset.addrow; if (!d[k]) d[k] = JSON.parse(JSON.stringify(DEFAULT_TARIF[k])); const last = d[k][d[k].length - 1]; d[k].push(Object.assign({}, last, { ab: "" })); saveTarif(d); }
+  if (e.target.dataset.addrow) { const d = curTarifData(), k = e.target.dataset.addrow; if (!d[k] || !d[k].length) d[k] = JSON.parse(JSON.stringify(DEFAULT_TARIF[k] && DEFAULT_TARIF[k].length ? DEFAULT_TARIF[k] : [{ ab: "", v: null }])); const last = d[k][d[k].length - 1]; d[k].push(Object.assign({}, last, { ab: "" })); saveTarif(d); }
   if (id === "ptAdd") {
     const y = String(Math.round(num($("ptYear").value) || 0)); if (!/^\d{4}$/.test(y) || Lohnsteuer.PARAM[y]) return;
     const ly = Object.keys(Lohnsteuer.PARAM).sort().pop(), sy = Object.keys(Netto.SV).sort().pop();
@@ -717,6 +720,9 @@ const offlineTxt = () => { if (!offlineState) return "wird geprüft …"; const 
 
 // ---------- Neuigkeiten und Anleitung ----------
 const CHANGELOG = [
+  { v: "1.8.0", items: [
+    "Rettungsdienst: Unter „2 · Gehaltsmitteilung“ gibt es jetzt getrennte Zähler für NEF 1, NEF 3 und ITW. Sie stehen in jedem Monat, auch wenn Vivendi nichts davon zeigt.",
+    "Der Einsatzzuschlag wird aus allen Zählern zusammen erwartet. Für ITW trägst du den Satz unter „Tarifwerte“ ein, sobald er bekannt ist."] },
   { v: "1.7.0", items: [
     "Oben stehen nur noch der überwiesene Betrag und die Differenz. Die Tabelle Erwartet / Abrechnung klappst du bei Bedarf auf.",
     "Die Monatsauswahl ist kürzer: „Abrechnung November 26“.",

@@ -185,3 +185,4 @@ details.more[open] > summary { margin-bottom: 6px; }
 @keyframes swr { from { transform: translateX(-24px); opacity: .4 } to { transform: none; opacity: 1 } }
 #main.swl { animation: swl .18s ease-out; } #main.swr { animation: swr .18s ease-out; }
 @media (prefers-reduced-motion: reduce) { #main.swl, #main.swr { animation: none; } }
+.einsatzgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

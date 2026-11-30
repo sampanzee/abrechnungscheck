@@ -20,7 +20,7 @@
     { key: "ftbd", re: /FZZ/i, col: "vor", sum: true },
     { key: "bdzz", re: /stufe\s*D\s*3|ZZ\s*Stu/i, col: "vor" },
     { key: "vtz", re: /vertret/i, col: "vor" },
-    { key: "nef", re: /einsatz|rettungsd/i, col: "vor" },
+    { key: "nef", re: /einsatz|rettungsd/i, col: "vor", sum: true },
     { key: "krank", re: /kr[kc]\.?\s*-?\s*au|krank.*auf/i, col: "vor" },
     { key: "url", re: /ur[il1]\.?\s*-?\s*au|au\s*-?\s*s?chlag/i, col: "vor" },
     { key: "nnl", re: /SV-?\s*Pflicht\s*Z/i, col: "both" },
