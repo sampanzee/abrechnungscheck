@@ -244,6 +244,7 @@ function nachzaehlen(viv, set, codes, prevViv, nextViv, ctx) {
     const sumH = typ => r2(tl.filter(s => s.typ === typ).reduce((x, s) => x + s.h, 0));
     if (kind === "urlaub") res.urlaub++;
     if (kind === "krank" && tag.segs.length) res.krank++;
+    if (kind === "krank_ohne") (res.ohneEntgelt = res.ohneEntgelt || []).push(`${tag.ist} am ${wdOf(tag.date)} ${dm(tag.date)}`);
     tag.fnbH = kind === "fnb" ? (sumH("fnb") || sumH("arbeit") || set.tagStd || 0) : 0;
     // Ausgleichstage: Intensiv-Wochenenddienste werden später mit freien Tagen (ESF/FZA) ausgeglichen
     const wtag = new Date(tag.date).getUTCDay();
@@ -341,6 +342,7 @@ function nachzaehlen(viv, set, codes, prevViv, nextViv, ctx) {
   if (ctx.planSpaet && res.dienste.length) info.push({ lvl: "info", t: "Dienstplan zu spät: alle BD dieses Monats zählen 10 Prozentpunkte mehr." });
   if (!ctx.known && res.dienste.length && ctx.missing && !res.dienste.some(d => d.vivExtra)) info.push({ lvl: "info", t: `Regel „mehr als 5 BD im Schnitt“ nicht prüfbar, es fehlen gespeicherte Monate: ${ctx.missing}.` });
   res.msgs = res.msgs.concat(info);
+  if (res.ohneEntgelt) res.msgs.push({ lvl: "info", t: `Tage ohne Entgelt: ${res.ohneEntgelt.join(", ")}. Dafür zieht die Abrechnung Entgelt ab (Kind krank zahlt anteilig die Krankenkasse). Wie und in welchem Monat der Abzug erscheint, prüft die App noch nicht.` });
   return res;
 }
 
@@ -384,7 +386,7 @@ function zgRate(t, g, s, v) {
 const NEF3_BD = 4.3;
 // Einsatzzuschlag Rettungsdienst je Einsatz (TV DN Teil C V § 2 Abs. 2), steuer- und SV-pflichtig, nicht zusatzversorgungsfähig
 let NEF = [{ ab: "2026-01-01", v: 24.14 }, { ab: "2026-07-01", v: 24.62 }, { ab: "2027-01-01", v: 24.87 }, { ab: "2027-07-01", v: 25.59 }];
-// ITW: Vergütung noch offen, Satz in den Tarifwerten eintragen
+// ITW: gleiche Einsatzpauschale wie NEF (Liste NEF)
 let ITW = [];
 let VZ_MAP = { "1a": 50, "1b": 60, "2a": 100, "2b": 120, "3a": 50, "3b": 60, "RB": 30 };
 function vzAusserhalb(t) {
@@ -437,7 +439,7 @@ function pruefen(viv, own, set, abr, meta) {
     if (p.kind === "nef") {
       // Einsätze je Art aus den eigenen Formularen; NEF 1 und NEF 3: Einsatzzuschlag TV DN, ITW: eigener Satz (Tarifwerte)
       const E = meta.einsaetze || {}, cnt = k => E[k] === "" || E[k] == null ? null : num(String(E[k]));
-      const arten = [{ k: "nef1", l: "NEF 1", list: NEF, sammeln: true }, { k: "nef3", l: "NEF 3", list: NEF, sammeln: true }, { k: "itw", l: "ITW", list: ITW, sammeln: false }];
+      const arten = [{ k: "nef1", l: "NEF 1", list: NEF, sammeln: true }, { k: "nef3", l: "NEF 3", list: NEF, sammeln: true }, { k: "itw", l: "ITW", list: NEF, sammeln: false }];
       const tage = viv.tage.filter(t => /^(NEF|ITW)/i.test(t.ist || ""));
       const any = arten.some(a => cnt(a.k) != null);
       if (!tage.length && aB == null && !any) continue;
@@ -457,6 +459,7 @@ function pruefen(viv, own, set, abr, meta) {
       if (missing.length && row.status === "bad") row.status = "open";
       if (aM != null && !missing.length && Math.abs(aM - nSum) > 0.005) { row.status = "bad"; row.notes.push({ bad: true, t: `Abrechnung führt ${de(aM, 0)} Einsätze, eingetragen sind ${de(nSum, 0)}.` }); }
       if (meta.nefSammeln && aB) row.notes.push({ bad: true, t: "NEF ist in diesem Monat „nur zum Sammeln“, die Abrechnung zahlt aber einen Einsatzzuschlag. Prüf, ob der Haken stimmt." });
+      row.notes.push("Auf der Gehaltsmitteilung stehen NEF 3 und NEF 1/ITW wegen verschiedener Kostenstellen in zwei Zeilen mit gleichem Namen. Verglichen wird die Summe beider Zeilen; von Hand trägst du beide Beträge zusammengezählt ein.");
       row.notes.push("Entfällt nur, wenn du für den Rettungsdienst anderweitig Geld bekommst (z. B. Liquidation, Zahlung des Rettungsdienstträgers).");
       rows.push(row); continue;
     }

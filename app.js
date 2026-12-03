@@ -1,6 +1,6 @@
 // Abrechnungscheck – Oberfläche, Speicher, Einrichtung, Netto, Tarif-Editor, Fotoerkennung
 "use strict";
-const APP_VERSION = "1.9.0";
+const APP_VERSION = "1.9.1";
 const KEY = "abrcheck.app.v1";
 
 const DEF_SET = {
@@ -622,11 +622,9 @@ function buildTarif() {
       ${d.schicht.map((s, i) => `<tr><td><input type="date" data-tl="schicht.${i}.ab" value="${s.ab}"></td><td><input class="num" data-tl="schicht.${i}.18" value="${esc(de(s["18"]))}"></td><td><input class="num" data-tl="schicht.${i}.13" value="${esc(de(s["13"]))}"></td></tr>`).join("")}</tbody></table></div>
     <div class="tbl"><table class="edit"><thead><tr><th>Gültig ab</th><th>Kinderzulage je Kind</th></tr></thead><tbody>
       ${d.kinder.map((s, i) => `<tr><td><input type="date" data-tl="kinder.${i}.ab" value="${s.ab}"></td><td><input class="num" data-tl="kinder.${i}.v" value="${esc(de(s.v))}"></td></tr>`).join("")}</tbody></table></div>
-    <div class="tbl"><table class="edit"><thead><tr><th>Gültig ab</th><th>Einsatzzuschlag Rettungsdienst je Einsatz</th></tr></thead><tbody>
+    <div class="tbl"><table class="edit"><thead><tr><th>Gültig ab</th><th>Einsatzzuschlag Rettungsdienst je Einsatz (NEF und ITW)</th></tr></thead><tbody>
       ${(d.nef || DEFAULT_TARIF.nef).map((x, i) => `<tr><td><input type="date" data-tl="nef.${i}.ab" value="${x.ab}"></td><td><input class="num" data-tl="nef.${i}.v" value="${esc(de(x.v))}"></td></tr>`).join("")}</tbody></table></div>
-    <div class="tbl"><table class="edit"><thead><tr><th>Gültig ab</th><th>ITW je Einsatz (noch offen)</th></tr></thead><tbody>
-      ${(d.itw && d.itw.length ? d.itw : [{ ab: "", v: null }]).map((x, i) => `<tr><td><input type="date" data-tl="itw.${i}.ab" value="${x.ab || ""}"></td><td><input class="num" data-tl="itw.${i}.v" value="${x.v == null ? "" : esc(de(x.v))}" placeholder="Satz eintragen"></td></tr>`).join("")}</tbody></table></div>
-    <div class="btns"><button type="button" class="sec small" data-addrow="schicht">Zeile Schichtzulage</button><button type="button" class="sec small" data-addrow="kinder">Zeile Kinderzulage</button><button type="button" class="sec small" data-addrow="nef">Zeile Einsatzzuschlag</button><button type="button" class="sec small" data-addrow="itw">Zeile ITW</button></div>
+    <div class="btns"><button type="button" class="sec small" data-addrow="schicht">Zeile Schichtzulage</button><button type="button" class="sec small" data-addrow="kinder">Zeile Kinderzulage</button><button type="button" class="sec small" data-addrow="nef">Zeile Einsatzzuschlag</button></div>
     <h3 class="eyebrow" style="margin:0">Vertretungszuschlag (€) und BD-Bewertung (%)</h3>
     <div class="inline">${Object.entries(d.vz).map(([k, v]) => `<label class="f">VZ ${esc(k)}<input class="num" data-tl="vz.${k}" value="${esc(de(v))}"></label>`).join("")}</div>
     <div class="inline">${Object.entries(d.bdStufe).map(([k, v]) => `<label class="f">BD Stufe ${esc(k)}<input class="num" data-tl="bdStufe.${k}" value="${esc(de(v, 0))}"></label>`).join("")}</div>
@@ -779,6 +777,10 @@ const offlineTxt = () => { if (!offlineState) return "wird geprüft …"; const 
 
 // ---------- Neuigkeiten und Anleitung ----------
 const CHANGELOG = [
+  { v: "1.9.1", items: [
+    "ITW wird mit derselben Einsatzpauschale wie NEF gerechnet.",
+    "Hinweis beim Einsatzzuschlag: NEF 3 und NEF 1/ITW stehen auf der Gehaltsmitteilung in zwei gleich benannten Zeilen, geprüft wird die Summe.",
+    "Bei Tagen ohne Entgelt (z. B. Kind krank) weist die App darauf hin, dass dafür Entgelt abgezogen wird."] },
   { v: "1.9.0", items: [
     "Einrichtung mit Schnellstart: Gehaltsmitteilung fotografieren, und die App trägt Gruppe, Stufe, Stunden, Steuerklasse, Kinder, Krankenkasse und Abzüge selbst ein.",
     "Alle Dienstkürzel aus der Vivendi-Dienstliste sind jetzt hinterlegt, z. B. NEF 1, ITW, Nacht- und Spätdienste, Feiertagsfolgen der DKF.",
@@ -786,7 +788,7 @@ const CHANGELOG = [
     "ITW wird wie NEF 3 geprüft (Bereitschaft bis 20 Uhr)."] },
   { v: "1.8.0", items: [
     "Rettungsdienst: Unter „2 · Gehaltsmitteilung“ gibt es jetzt getrennte Zähler für NEF 1, NEF 3 und ITW. Sie stehen in jedem Monat, auch wenn Vivendi nichts davon zeigt.",
-    "Der Einsatzzuschlag wird aus allen Zählern zusammen erwartet. Für ITW trägst du den Satz unter „Tarifwerte“ ein, sobald er bekannt ist."] },
+    "Der Einsatzzuschlag wird aus allen Zählern zusammen erwartet."] },
   { v: "1.7.0", items: [
     "Oben stehen nur noch der überwiesene Betrag und die Differenz. Die Tabelle Erwartet / Abrechnung klappst du bei Bedarf auf.",
     "Die Monatsauswahl ist kürzer: „Abrechnung November 26“.",
