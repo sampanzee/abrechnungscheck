@@ -1,11 +1,11 @@
 // Abrechnungscheck – Oberfläche, Speicher, Einrichtung, Netto, Tarif-Editor, Fotoerkennung
 "use strict";
-const APP_VERSION = "1.9.1";
+const APP_VERSION = "1.10.0";
 const KEY = "abrcheck.app.v1";
 
 const DEF_SET = {
   grp: "A I", stf: 1, woStd: 38.5, tagStd: 7.7, kinder: 0, schicht: "18", vl: 0,
-  stkl: "1", zkf: 0, kist: "0", kvArt: "gkv", kvz: 2.9, pvKinder: 0, pvKinderlos: false, pkvBeitrag: 0, pkvZuschuss: 0,
+  stkl: "1", zkf: 0, kist: "0", kvArt: "gkv", kvz: 2.9, pvKinder: 0, pvKinderlos: false, pkvBeitrag: 0, pkvBasis: 0, pkvZuschuss: 0, pkvUeberAG: "0",
   versorgungswerk: "1", bveSatz: 18.6, zvSatz: 1.3, entgeltumwandlung: 0, vwlSparrate: 0, agZuschussFrei: 0, setupDone: false
 };
 
@@ -91,7 +91,7 @@ const TAXFREE = new Set(["so", "ft", "nacht", "x2412", "na1", "na2"]);
 function nettoParams() {
   const s = S.set;
   return { stkl: +s.stkl, zkf: +s.zkf || 0, kist: +s.kist || 0, kvz: +s.kvz || 0, pvKinder: +s.pvKinder || 0, pvKinderlos: !!s.pvKinderlos,
-    pkv: s.kvArt === "pkv", pkvBeitrag: +s.pkvBeitrag || 0, pkvZuschuss: +s.pkvZuschuss || 0, versorgungswerk: s.versorgungswerk === "1",
+    pkv: s.kvArt === "pkv", pkvBeitrag: +s.pkvBeitrag || 0, pkvBasis: +s.pkvBasis || 0, pkvZuschuss: +s.pkvZuschuss || 0, pkvUeberAG: s.pkvUeberAG === "1", versorgungswerk: s.versorgungswerk === "1",
     bveSatz: +s.bveSatz || 0, zvSatz: +s.zvSatz || 0, entgeltumwandlung: +s.entgeltumwandlung || 0, vwlSparrate: +s.vwlSparrate || 0, agZuschussFrei: +s.agZuschussFrei || 0 };
 }
 function netFor(key, ev) {
@@ -141,8 +141,10 @@ const SET_FIELDS = {
   kvz: { l: "Zusatzbeitrag der Krankenkasse in %", t: "num", help: "Gesamter Zusatzbeitrag deiner Kasse, z. B. 2,98 für die AOK Niedersachsen 2026. Rechnung zur Kontrolle: „AN-Beitrag zum ZB“ ÷ KV-Brutto × 200." },
   pvKinder: { l: "Kinder unter 25 (Pflegeversicherung)", t: "int", help: "Ab dem 2. Kind sinkt der Pflegebeitrag. Steht als „PV-Satz“ auf der Gehaltsmitteilung (1,80 % mit einem Kind, 1,55 % mit zwei)." },
   pvKinderlos: { l: "Kinderlos und älter als 23", t: "check", help: "Dann zahlst du den Kinderlosenzuschlag in der Pflegeversicherung." },
-  pkvBeitrag: { l: "PKV-Beitrag €/Monat (Kranken + Pflege)", t: "num", help: "Nur bei privater Krankenversicherung." },
-  pkvZuschuss: { l: "Arbeitgeberzuschuss PKV €/Monat", t: "num", help: "Nur bei privater Krankenversicherung." },
+  pkvBeitrag: { l: "Nur privat: PKV-Beitrag €/Monat (Kranken + Pflege)", t: "num", help: "Dein gesamter Monatsbeitrag an die private Kranken- und Pflegeversicherung. Bei gesetzlich Versicherten leer lassen." },
+  pkvBasis: { l: "Nur privat: davon Basisabsicherung €/Monat", t: "num", help: "Steht in der Beitragsbescheinigung deiner Versicherung (Anteil für die Basisabsicherung, ohne Wahlleistungen wie Chefarzt oder Einbettzimmer). Zählt für die Lohnsteuer. Leer lassen, wenn du es nicht weißt, dann nimmt die App den ganzen Beitrag." },
+  pkvZuschuss: { l: "Nur privat: Arbeitgeberzuschuss €/Monat", t: "num", help: "Zuschuss zur PKV auf der Gehaltsmitteilung (steuerfrei). Meist die Hälfte des Beitrags, höchstens so viel wie bei gesetzlich Versicherten." },
+  pkvUeberAG: { l: "Nur privat: Wer zahlt den Beitrag an die Versicherung?", t: "select", opts: () => [["0", "ich selbst (üblich)"], ["1", "der Arbeitgeber, er zieht ihn vom Gehalt ab"]], help: "Meist überweist du den Beitrag selbst, dann steht er nicht auf der Gehaltsmitteilung. Nur wenn er dort abgezogen wird, „Arbeitgeber“ wählen." },
   versorgungswerk: { l: "Rentenversicherung", t: "select", opts: () => [["1", "Ärzteversorgung (Versorgungswerk)"], ["0", "Deutsche Rentenversicherung"]], help: "Versorgungswerk, wenn „Gesamtbeitrag BVE“ und „Zuschuss BVE“ auf der Gehaltsmitteilung stehen." },
   bveSatz: { l: "Beitragssatz Versorgungswerk % (gesamt)", t: "num", help: "Meist 18,6 %. Rechnung: „Gesamtbeitrag BVE“ (Seite 1, Spalte „lfd. Monat“) ÷ „RV-Brutto“ (Seite 2 unter „Summen“, Spalte „Monat“) × 100. Die Hälfte zahlt der Arbeitgeber als „Zuschuss BVE“." },
   zvSatz: { l: "Eigenbeitrag Zusatzversorgung (ZVK) %", t: "num", help: "Meist 1,3 %. Rechnung: „AN-Beitrag ZV“ (Seite 1, Spalte „lfd. Monat“) ÷ „ZV-Brutto“ (Seite 2 unter „Summen“, Spalte „Monat“) × 100." },
@@ -155,11 +157,13 @@ const SET_GROUPS = [
   { t: "Tarif", keys: ["grp", "stf", "woStd", "tagStd"] },
   { t: "Zulagen", keys: ["kinder", "schicht", "vl", "nefAb"] },
   { t: "Steuer", keys: ["stkl", "zkf", "kist"] },
-  { t: "Kranken- und Pflegeversicherung", keys: ["kvArt", "kvz", "pvKinder", "pvKinderlos", "pkvBeitrag", "pkvZuschuss"] },
+  { t: "Kranken- und Pflegeversicherung", keys: ["kvArt", "kvz", "pvKinder", "pvKinderlos", "pkvBeitrag", "pkvBasis", "pkvZuschuss", "pkvUeberAG"] },
   { t: "Altersvorsorge und Abzüge", keys: ["versorgungswerk", "bveSatz", "zvSatz", "entgeltumwandlung", "vwlSparrate", "agZuschussFrei"] }
 ];
+const PKV_ONLY = ["pkvBeitrag", "pkvBasis", "pkvZuschuss", "pkvUeberAG"], GKV_ONLY = ["kvz", "pvKinder", "pvKinderlos"];
 function fieldHtml(k, prefix) {
   const f = SET_FIELDS[k], id = prefix + k, v = S.set[k];
+  if ((S.set.kvArt === "pkv" && GKV_ONLY.includes(k)) || (S.set.kvArt !== "pkv" && PKV_ONLY.includes(k))) return "";
   if (f.t === "select") return `<label class="f" for="${id}">${f.l}<select id="${id}" data-k="${k}">${f.opts().map(([val, txt]) => `<option value="${esc(val)}" ${String(v) === String(val) ? "selected" : ""}>${esc(txt)}</option>`).join("")}</select></label>`;
   if (f.t === "month") return `<label class="f" for="${id}">${f.l}<input type="month" id="${id}" data-k="${k}" value="${esc(v || "")}"></label>`;
   if (f.t === "check") return `<label class="check" for="${id}"><input type="checkbox" id="${id}" data-k="${k}" ${v ? "checked" : ""}> ${f.l}</label>`;
@@ -186,7 +190,7 @@ function buildSettings() {
   $("setShort").textContent = `${S.set.grp} · Stufe ${S.set.stf} · ${de(+S.set.woStd)} Std`;
 }
 $("setBody").addEventListener("change", e => {
-  if (e.target.dataset.k) { readField(e.target); save(); if (e.target.dataset.k === "grp") buildSettings(); render(); return; }
+  if (e.target.dataset.k) { readField(e.target); save(); if (["grp", "kvArt"].includes(e.target.dataset.k)) buildSettings(); render(); return; }
   if (e.target.dataset.ub) {
     const items = Object.entries(S.urlBase).sort(); const i = +e.target.dataset.i;
     if (e.target.dataset.ub === "k") { const [ok, ov] = items[i]; delete S.urlBase[ok]; if (e.target.value) S.urlBase[e.target.value] = ov; }
@@ -360,6 +364,7 @@ function render() {
   $("brutto").innerHTML = bz ? "" : `<span class="eyebrow">${headAct != null ? `Überwiesen laut Gehaltsmitteilung ${abrName(S.cur)}` : `Geschätzte Überweisung ${abrName(S.cur)}`}</span>
     <span class="big">${headAct != null ? eur(headAct) : nt ? "≈ " + eur(nt.ueberweisung) : "–"}</span>
     ${headAct != null && nt ? `<div class="parts"><span>geschätzt <b>${eur(nt.ueberweisung)}</b></span><span>Differenz <b>${headAct - nt.ueberweisung > 0 ? "+" : ""}${de(r2(headAct - nt.ueberweisung))} €</b></span></div>` : ""}
+    ${(() => { if (!nt) return ""; const t = []; if (nL != null && Math.abs(nL - nt.lfd.ausz) > 500) t.push(`lfd. Monat (${eur(nL)})`); if (nV != null && Math.abs(nV - nt.vor.ausz) > 500) t.push(`Vormonate (${eur(nV)})`); return t.length ? `<div class="msg warn" style="margin-top:8px">Tippfehler? Der eingetragene Auszahlungsbetrag ${t.join(" und ")} weicht um mehr als 500 € von der Schätzung ab. Bitte mit der Gehaltsmitteilung vergleichen (Abschnitt „2 · Gehaltsmitteilung“).</div>` : ""; })()}
     <details class="more" id="bruttoMore" ${moreOpen ? "open" : ""}><summary>Brutto und Netto im Einzelnen</summary>${cmp}${netHtml}</details>`;
 
   const msgs = own.msgs.slice(); if (!saveOk) msgs.unshift({ lvl: "warn", t: "Speichern ist in diesem Browser nicht möglich. Die Daten gehen beim Schließen verloren." });
@@ -695,7 +700,7 @@ const WZ = [
   { t: "Tarif und Arbeitszeit", keys: ["grp", "stf", "woStd"], help: "Auf der Gehaltsmitteilung links unter „1. Tarif“: „Tar-Grp“ ist die Entgeltgruppe, „Stf“ die Stufe und „TZ-Zähl“ deine Wochenstunden." },
   { t: "Zulagen", keys: ["kinder", "schicht", "vl", "nefAb"], help: "Links in der Spalte „lfd. Monat“: „JLL Kinderzulage“, „JLL VL Zulage“. Die Schichtzulage steht unter „Vormonate“." },
   { t: "Steuer", keys: ["stkl", "zkf", "kist"], help: "In der Kopfzeile der Gehaltsmitteilung: „St Kl“ (Steuerklasse), „Konf“ (Konfession, leer = keine Kirchensteuer) und „Kinder-Freib.“." },
-  { t: "Krankenversicherung", keys: ["kvArt", "kvz", "pvKinder", "pvKinderlos"], help: "Den Zusatzbeitrag nennt deine Krankenkasse auf ihrer Website (AOK Niedersachsen 2026: 2,98 %). Für die Pflegeversicherung zählen Kinder unter 25 Jahren." },
+  { t: "Krankenversicherung", keys: ["kvArt", "kvz", "pvKinder", "pvKinderlos", "pkvBeitrag", "pkvBasis", "pkvZuschuss", "pkvUeberAG"], help: "Gesetzlich: nur die ersten vier Felder. Privat: nur die Felder „Nur privat“. Den Zusatzbeitrag nennt deine Krankenkasse auf ihrer Website (AOK Niedersachsen 2026: 2,98 %). Für die Pflegeversicherung zählen Kinder unter 25 Jahren." },
   { t: "Altersvorsorge und Abzüge", keys: ["versorgungswerk", "bveSatz", "zvSatz", "entgeltumwandlung", "vwlSparrate", "agZuschussFrei"], help: "Rechts auf der Gehaltsmitteilung: „Gesamtbeitrag BVE“ (Versorgungswerk), „AN-Beitrag ZV“, „UnterstützKasse“ (Entgeltumwandlung), „Vw-Leistung“ (VL-Sparrate). Links „NNN Zuschuss Betr.“ (steuerfreier Zuschuss)." },
   { t: "Fertig", html: () => `<p>Geschafft. So geht es weiter:</p><ol style="margin:0;padding-left:20px"><li>Oben mit <b>Vivendi-PDF laden</b> die Monatsauswertung eines Monats laden.</li><li>Mit <b>Abrechnung fotografieren</b> die Gehaltsmitteilung zwei Monate später dazu.</li></ol><div class="help">Auf dem Handy kannst du die App über das Browser-Menü „Zum Startbildschirm hinzufügen“ wie eine normale App öffnen. Sie funktioniert dann auch offline.</div>` }
 ];
@@ -750,12 +755,12 @@ async function wzPhoto(e) {
 function wzRender() {
   const s = WZ[wzStep];
   $("wzBody").innerHTML = `<span class="steps">Schritt ${wzStep + 1} von ${WZ.length}</span><h2 id="wzTitle">${s.t}</h2>
-    ${s.html ? s.html() : `<div class="grid2">${s.keys.map(k => fieldHtml(k, "wz-")).join("")}</div><div class="help">${s.help}</div>${s.keys.map(k => `<details><summary class="muted" style="cursor:pointer;font-size:.82rem">Hilfe zu „${SET_FIELDS[k].l}“</summary><p class="hint">${esc(SET_FIELDS[k].help)}</p></details>`).join("")}`}
+    ${s.html ? s.html() : `<div class="grid2">${s.keys.map(k => fieldHtml(k, "wz-")).join("")}</div><div class="help">${s.help}</div>${s.keys.filter(k => fieldHtml(k, "x")).map(k => `<details><summary class="muted" style="cursor:pointer;font-size:.82rem">Hilfe zu „${SET_FIELDS[k].l}“</summary><p class="hint">${esc(SET_FIELDS[k].help)}</p></details>`).join("")}`}
     <div class="nav"><button type="button" class="sec" id="wzBack" ${wzStep === 0 ? "hidden" : ""}>Zurück</button><span></span><button type="button" id="wzNext">${wzStep === WZ.length - 1 ? "Los geht's" : "Weiter"}</button></div>`;
 }
 let wzPdf = false;
 function openWizard() { wzStep = 0; wzFound = ""; wzRender(); $("wizard").showModal(); }
-$("wzBody").addEventListener("change", e => { if (e.target.dataset.k) { readField(e.target); save(); if (e.target.dataset.k === "grp") wzRender(); } });
+$("wzBody").addEventListener("change", e => { if (e.target.dataset.k) { readField(e.target); save(); if (["grp", "kvArt"].includes(e.target.dataset.k)) wzRender(); } });
 $("wzBody").addEventListener("change", e => { if (e.target.id === "wzCam" || e.target.id === "wzGal") wzPhoto(e); });
 $("wzBody").addEventListener("click", e => {
   if (e.target.id === "wzCamBtn") $("wzCam").click();
@@ -777,6 +782,10 @@ const offlineTxt = () => { if (!offlineState) return "wird geprüft …"; const 
 
 // ---------- Neuigkeiten und Anleitung ----------
 const CHANGELOG = [
+  { v: "1.10.0", items: [
+    "Private Krankenversicherung: Du kannst angeben, ob du den Beitrag selbst zahlst (üblich) oder der Arbeitgeber ihn abzieht, und den Basisanteil für die Steuer eintragen. Die Netto-Schätzung stimmt dadurch für Privatversicherte.",
+    "Je nach Krankenversicherung zeigen die Einstellungen nur noch die passenden Felder.",
+    "Weicht ein eingetragener Auszahlungsbetrag um mehr als 500 € von der Schätzung ab, fragt die App „Tippfehler?“."] },
   { v: "1.9.1", items: [
     "ITW wird mit derselben Einsatzpauschale wie NEF gerechnet.",
     "Hinweis beim Einsatzzuschlag: NEF 3 und NEF 1/ITW stehen auf der Gehaltsmitteilung in zwei gleich benannten Zeilen, geprüft wird die Summe.",

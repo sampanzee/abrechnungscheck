@@ -5,7 +5,7 @@
   const SV = { 2026: { BBGKV: 5812.50, BBGRV: 8450, KV: 7.3, AV: 1.3 } };
   const c = v => Math.round(v * 100 + 1e-7) / 100;
   function pvAN(p) { if (p.pvKinderlos) return 2.4; return 1.8 - Math.min(4, Math.max(0, (p.pvKinder || 0) - 1)) * 0.25; }
-  function lstOpts(p, jahr) { return { jahr, stkl: p.stkl, zkf: p.zkf, kvz: p.kvz, pvKinder: p.pvKinder, pvKinderlos: p.pvKinderlos, rv: true, av: true, kist: p.kist, pkv: p.pkv, pkvBeitrag: p.pkvBeitrag, pkvZuschuss: p.pkvZuschuss }; }
+  function lstOpts(p, jahr) { return { jahr, stkl: p.stkl, zkf: p.zkf, kvz: p.kvz, pvKinder: p.pvKinder, pvKinderlos: p.pvKinderlos, rv: true, av: true, kist: p.kist, pkv: p.pkv, pkvBeitrag: p.pkvBasis || p.pkvBeitrag, pkvZuschuss: p.pkvZuschuss }; }
   // Sozialversicherung (Arbeitnehmeranteil) auf ein SV-Brutto, optional nur der Teil oberhalb von "schon"
   function sv(p, jahr, brutto, schon) {
     const S = SV[jahr] || SV[2026]; schon = schon || 0;
@@ -28,7 +28,8 @@
     const stpflL = c(bruttoL - (p.entgeltumwandlung || 0) - zvL);
     const tL = L.monat(lstOpts(p, a.jahr), stpflL, 0);
     const svL = sv(p, a.jahr, c(stpflL + (a.nnlL || 0)), 0);
-    const pkvNetto = p.pkv ? c((p.pkvZuschuss || 0) - (p.pkvBeitrag || 0)) : 0;
+    // PKV: Zuschuss kommt steuerfrei dazu; den Beitrag zieht nur ab, wer ihn über den Arbeitgeber zahlt
+    const pkvNetto = p.pkv ? c((p.pkvZuschuss || 0) - (p.pkvUeberAG ? (p.pkvBeitrag || 0) : 0)) : 0;
     const auszL = c(bruttoL - tL.lst - tL.soli - tL.kist - svL.summe - zvL - (p.entgeltumwandlung || 0) - (p.vwlSparrate || 0) + (p.agZuschussFrei || 0) + pkvNetto);
     // Vormonate: aufgerollt im Arbeitsmonat
     const stpflArb = c(a.entgeltArbeitsmonat + a.kinderArbeitsmonat + a.vlArbeitsmonat - (p.entgeltumwandlung || 0) - zvAN(a.entgeltArbeitsmonat));
