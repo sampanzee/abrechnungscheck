@@ -348,7 +348,10 @@ function nachzaehlen(viv, set, codes, prevViv, nextViv, ctx) {
 
 // ---------- Posten der Gehaltsabrechnung ----------
 // kind: grund/kinder = Monatsbetrag (lfd. Monat), calc = Menge × Satz, open = Satz noch unbekannt
-const bdRate = (t, g) => g === "A I" ? t.std[g].std : t.std[g].bdStd;
+// BD-Stundensatz: A I = Stundenentgelt. A II–A IV: laut Tariftabelle eigene Spalte (§ 17 Abs. 7 Unterabs. 2);
+// in der Praxis (DIAKOVERE) wird das normale Stundenentgelt gezahlt. Wahl in den Einstellungen (bdSatz).
+const bdRate = (t, g, s) => g === "A I" || !(s && s.bdSatz === "tarif") ? t.std[g].std : t.std[g].bdStd;
+const bdzOf = (t, g, s) => g === "A I" || (s && s.bdSatz === "tarif") ? t.std[g].bdz : r2(t.std[g].std * 0.15);
 const POSTEN = [
   { key: "grund", label: "Entgelt", code: "JLL Entgelt", kind: "grund" },
   { key: "kinder", label: "Kinderzulage", code: "JLL Kinderzulage", kind: "kinder" },
@@ -357,12 +360,12 @@ const POSTEN = [
   { key: "ft", label: "Feiertag", code: "Feiertag", kind: "calc", viv: ["FT1","FT","Fei"], own: "ft", unit: "Std", rate: (t, g) => t.std[g].ft, rateTxt: () => "Feiertag 35 %" },
   { key: "nacht", label: "Nachtarbeit (Vollarbeit)", code: "Nacht", kind: "calc", viv: ["Na","Nacht"], own: "nacht", unit: "Std", rate: (t, g) => t.std[g].nacht, rateTxt: t => "Nacht " + t.pct.nacht },
   { key: "x2412", label: "24./31. Dezember", code: "24./31.12.", kind: "calc", viv: [], own: "x2412", unit: "Std", rate: (t, g) => t.std[g].x2412, rateTxt: () => "25 % ab 6 Uhr" },
-  { key: "na1", label: "Nacht im BD 22–2 Uhr", code: "JNN ZZ während BD", kind: "calc", viv: ["Na 1 BD"], own: "na1", unit: "Std", rate: (t, g) => t.std[g].bdz, rateTxt: () => "15 %" },
-  { key: "na2", label: "Nacht im BD 2–6 Uhr", code: "JNN ZZ während BD", kind: "calc", viv: ["Na 2 BD"], own: "na2", unit: "Std", rate: (t, g) => t.std[g].bdz, rateTxt: () => "15 %" },
+  { key: "na1", label: "Nacht im BD 22–2 Uhr", code: "JNN ZZ während BD", kind: "calc", viv: ["Na 1 BD"], own: "na1", unit: "Std", rate: (t, g, s) => bdzOf(t, g, s), rateTxt: () => "15 %" },
+  { key: "na2", label: "Nacht im BD 2–6 Uhr", code: "JNN ZZ während BD", kind: "calc", viv: ["Na 2 BD"], own: "na2", unit: "Std", rate: (t, g, s) => bdzOf(t, g, s), rateTxt: () => "15 %" },
   { key: "bd", label: "Bereitschaftsdienst", code: "JLL Bereitschaftsd.", kind: "calc", viv: ["BD"], own: "bdW", unit: "Std",
-    rate: (t, g) => bdRate(t, g), rateTxt: () => "Stundenentgelt, gewertete Std" },
-  { key: "bdzz", label: "Bereitschaftsdienstzuschlag", code: "JLL ZZ Stufe D3", kind: "calc", viv: ["BD"], own: "bdW", unit: "Std", rate: (t, g) => t.std[g].bdz, rateTxt: () => "15 % je gewertete Std" },
-  { key: "ftbd", label: "Feiertag im BD", code: "JLL FZZ Stufe II/III", kind: "calc", vivRe: /^FT BD/, own: "ftbdW", unit: "Std", rate: (t, g) => r2(bdRate(t, g) * 0.25), rateTxt: () => "25 % je gewertete Std" },
+    rate: (t, g, s) => bdRate(t, g, s), rateTxt: () => "Stundenentgelt, gewertete Std" },
+  { key: "bdzz", label: "Bereitschaftsdienstzuschlag", code: "JLL ZZ Stufe D3", kind: "calc", viv: ["BD"], own: "bdW", unit: "Std", rate: (t, g, s) => bdzOf(t, g, s), rateTxt: () => "15 % je gewertete Std" },
+  { key: "ftbd", label: "Feiertag im BD", code: "JLL FZZ Stufe II/III", kind: "calc", vivRe: /^FT BD/, own: "ftbdW", unit: "Std", rate: (t, g, s) => r2(bdRate(t, g, s) * 0.25), rateTxt: () => "25 % je gewertete Std" },
   { key: "vtz", label: "Vertretungszuschlag", code: "JLL Vertretungsz.", kind: "vtz" },
   { key: "nef", label: "Einsatzzuschlag Rettungsdienst", code: "Einsatzzuschlag", kind: "nef", unit: "Einsätze" },
   { key: "uezz", label: "Überstunden-Zuschlag", code: "JLL Überstd-ZZ", kind: "calc", viv: ["ÜSZZ"], unit: "Std",

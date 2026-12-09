@@ -84,13 +84,14 @@
       }
       // Summenzeile: Vormonate-Betrag steht manchmal eine Zeile tiefer
       if (it.key === "summe" && !am.some(a => a.col === "vor") && i + 1 < lines.length) am = am.concat(amounts(lines[i + 1], cols).filter(a => a.col === "vor"));
-      let q = null, calc = null;
+      let q = null, calc = null, satz = null, satzPct = null;
       for (let k = 1; k <= 3 && i + k < lines.length; k++) {
         if (ITEMS.some(x => x.re.test(lineText(lines[i + k])))) break;
         const v = qtyOf(lines[i + k]);
         if (v != null) {
           q = v.q; let pct = pctOf(lines[i + k]);
           if (pct == null && i + k + 1 < lines.length && !ITEMS.some(x => x.re.test(lineText(lines[i + k + 1])))) pct = pctOf(lines[i + k + 1]);
+          satz = v.rate; satzPct = pct;
           calc = Math.round(v.rate * v.q * (pct != null ? pct / 100 : 1) * 100) / 100;
           break;
         }
@@ -110,6 +111,7 @@
         if (a.col === "lfd" || (a.col === "?" && it.col === "lfd")) cur.lfd = (it.sum && cur.lfd != null ? cur.lfd : 0) + a.v;
         else cur.b = (it.sum && cur.b != null ? cur.b : 0) + a.v;
         if (qq != null) cur.m = (it.sum && cur.m != null ? cur.m : 0) + qq;
+        if (satz != null) { cur.satz = satz; cur.satzPct = satzPct; }
         res[key] = cur;
       };
       if (it.multi) { const key = it.multi[Math.min(naSeen.length, 1)]; naSeen.push(1); if (am.length) put(key, am[am.length - 1], q); continue; }
@@ -146,7 +148,7 @@
   function toAbr(left, right) {
     const r = left.res, abr = {};
     for (const k of ["grund", "kinder"]) if (r[k] && (r[k].lfd != null || r[k].b != null)) abr[k] = { b: fmt(r[k].lfd != null ? r[k].lfd : r[k].b) };
-    for (const k of ["sz", "zg", "uezz", "so", "ft", "na1", "na2", "bd", "bdzz", "ftbd", "vtz", "nef", "url", "krank"]) if (r[k]) { abr[k] = { m: r[k].m != null ? fmt(r[k].m) : "", b: fmt(r[k].b != null ? r[k].b : r[k].lfd) }; if (r[k].ok) abr[k].ok = true; if (r[k].alt != null) abr[k].alt = fmt(r[k].alt); if (r[k].guessed) abr[k].guessed = true; }
+    for (const k of ["sz", "zg", "uezz", "so", "ft", "na1", "na2", "bd", "bdzz", "ftbd", "vtz", "nef", "url", "krank"]) if (r[k]) { abr[k] = { m: r[k].m != null ? fmt(r[k].m) : "", b: fmt(r[k].b != null ? r[k].b : r[k].lfd) }; if (r[k].ok) abr[k].ok = true; if (r[k].alt != null) abr[k].alt = fmt(r[k].alt); if (r[k].guessed) abr[k].guessed = true; if (r[k].satz != null) { abr[k].s = fmt(r[k].satz); if (r[k].satzPct != null && Math.abs(r[k].satzPct - 100) > 0.01) abr[k].sp = fmt(r[k].satzPct); } }
     r.summe = r.summe || {};
     if (right.summeLfd != null) r.summe.lfd = right.summeLfd;
     if (right.summeVor != null) r.summe.b = right.summeVor;

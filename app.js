@@ -1,11 +1,11 @@
 // Abrechnungscheck – Oberfläche, Speicher, Einrichtung, Netto, Tarif-Editor, Fotoerkennung
 "use strict";
-const APP_VERSION = "1.11.0";
+const APP_VERSION = "1.12.0";
 const KEY = "abrcheck.app.v1";
 
 const DEF_SET = {
   grp: "A I", stf: 1, woStd: 38.5, tagStd: 7.7, kinder: 0, schicht: "18", vl: 0,
-  stkl: "1", zkf: 0, kist: "0", kvArt: "gkv", kvz: 2.9, pvKinder: 0, pvKinderlos: false, pkvBeitrag: 0, pkvBasis: 0, pkvZuschuss: 0, pkvUeberAG: "0",
+  stkl: "1", zkf: 0, kist: "0", kvArt: "gkv", kvz: 2.9, pvKinder: 0, pvKinderlos: false, pkvBeitrag: 0, pkvBasis: 0, pkvZuschuss: 0, pkvUeberAG: "0", bdSatz: "std",
   versorgungswerk: "1", bveSatz: 18.6, zvSatz: 1.3, entgeltumwandlung: 0, vwlSparrate: 0, agZuschussFrei: 0, setupDone: false
 };
 
@@ -130,6 +130,7 @@ function netFor(key, ev) {
 // ---------- Einstellungen ----------
 const SET_FIELDS = {
   grp: { l: "Entgeltgruppe", t: "select", opts: () => GRUPPEN.map(g => [g, g]), help: "Auf der Gehaltsmitteilung unter „Tar-Grp“, z. B. „A I.“ für Ärztin/Arzt in Weiterbildung." },
+  bdSatz: { l: "BD-Stundensatz (nur Oberärzte, A II–A IV)", t: "select", opts: () => [["std", "Stundenentgelt (so rechnet DIAKOVERE ab)"], ["tarif", "eigene BD-Spalte der Tariftabelle"]], help: "Die Tariftabelle hat für A II–A IV eine eigene, niedrigere BD-Stunde (z. B. A III 54,58 €). Auf den Abrechnungen wird bisher das normale Stundenentgelt gezahlt. Für A I ohne Bedeutung." },
   stf: { l: "Stufe", t: "select", opts: () => (TARIF[TARIF.length - 1].monat[S.set.grp] || []).map((_, i) => [String(i + 1), "Stufe " + (i + 1)]), help: "Unter „Stf“, z. B. „06“ für Stufe 6." },
   woStd: { l: "Std/Woche laut Vertrag", t: "num", help: "Unter „TZ-Zähl“. Vollzeit sind 38,5 Std. Wird beim Laden eines Vivendi-PDFs übernommen." },
   tagStd: { l: "Std/Tag", t: "num", help: "Steht in Vivendi unter „Stunden/Tag“, wird beim Laden übernommen." },
@@ -157,7 +158,7 @@ const SET_FIELDS = {
   agZuschussFrei: { l: "Steuerfreier Arbeitgeberzuschuss €/Monat", t: "num", help: "z. B. „NNN Zuschuss Betr.“ in der Spalte „lfd. Monat“." }
 };
 const SET_GROUPS = [
-  { t: "Tarif", keys: ["grp", "stf", "woStd", "tagStd"] },
+  { t: "Tarif", keys: ["grp", "stf", "bdSatz", "woStd", "tagStd"] },
   { t: "Zulagen", keys: ["kinder", "kinderBis", "schicht", "vl", "nefAb"] },
   { t: "Steuer", keys: ["stkl", "zkf", "kist"] },
   { t: "Kranken- und Pflegeversicherung", keys: ["kvArt", "kvz", "pvKinder", "pvKinderlos", "pkvBeitrag", "pkvBasis", "pkvZuschuss", "pkvUeberAG"] },
@@ -167,6 +168,7 @@ const PKV_ONLY = ["pkvBeitrag", "pkvBasis", "pkvZuschuss", "pkvUeberAG"], GKV_ON
 function fieldHtml(k, prefix) {
   const f = SET_FIELDS[k], id = prefix + k, v = S.set[k];
   if ((S.set.kvArt === "pkv" && GKV_ONLY.includes(k)) || (S.set.kvArt !== "pkv" && PKV_ONLY.includes(k))) return "";
+  if (k === "bdSatz" && S.set.grp === "A I") return "";
   if (f.t === "select") return `<label class="f" for="${id}">${f.l}<select id="${id}" data-k="${k}">${f.opts().map(([val, txt]) => `<option value="${esc(val)}" ${String(v) === String(val) ? "selected" : ""}>${esc(txt)}</option>`).join("")}</select></label>`;
   if (f.t === "kinderbis") { const n = +S.set.kinder || 0, b = S.set.kinderBis || []; if (!n) return ""; return Array.from({ length: n }, (_, i) => `<label class="f" for="${id}-${i}">Kind ${i + 1}: Kinderzulage bis (leer = läuft)<input type="month" id="${id}-${i}" data-k="${k}" data-i="${i}" value="${esc(b[i] || "")}"></label>`).join(""); }
   if (f.t === "month") return `<label class="f" for="${id}">${f.l}<input type="month" id="${id}" data-k="${k}" value="${esc(v || "")}"></label>`;
@@ -230,7 +232,8 @@ function buildAbr() {
 function readAbr() {
   const abr = {};
   for (const k of ["netLfd", "netVor", "nnlL", "nnlV", "bruLfd", "bruVor"]) abr[k] = { b: $(k).value };
-  for (const p of POSTEN) { const m = $("m-" + p.key), b = $("b-" + p.key); abr[p.key] = { m: m ? m.value : "", b: b ? b.value : "" }; }
+  const prev = S.months[S.cur].abr || {};
+  for (const p of POSTEN) { const m = $("m-" + p.key), b = $("b-" + p.key); abr[p.key] = { m: m ? m.value : "", b: b ? b.value : "" }; const o = prev[p.key]; if (o && o.s && o.b === abr[p.key].b) { abr[p.key].s = o.s; if (o.sp) abr[p.key].sp = o.sp; } }
   S.months[S.cur].abr = abr; save();
 }
 
@@ -381,7 +384,7 @@ function render() {
     const notes = r.notes.map(n => typeof n === "string" ? `<div class="note">${esc(n)}</div>` : `<div class="note ${n.bad ? "bad" : ""}">${esc(n.t)}</div>`).join("");
     const amts = r.p.kind === "open"
       ? `<span><i>Abrechnung</i> ${eur(r.aB)}</span>${r.q != null ? `<span><i>Vivendi</i> ${de(r.q)} ${r.p.unit}</span>` : ""}`
-      : `<span><i>Erwartet</i> ${eur(r.exp)}</span><span><i>Abrechnung</i> ${eur(r.aB)}</span>${r.aB != null && r.exp != null && Math.abs(r.aB - r.exp) > 0.02 ? `<span style="color:var(--bad)"><i>Diff.</i> ${de(r2(r.aB - r.exp))} €</span>` : ""}`;
+      : `<span><i>Erwartet</i> ${eur(r.exp)}</span><span><i>Abrechnung</i> ${eur(r.aB)}</span>${(() => { const a = (S.months[S.cur].abr || {})[r.p.key]; if (!a || !a.s) return ""; const m = num(a.m), s2 = num(a.s), sp = num(a.sp); return `<div class="note mono" style="flex-basis:100%">So hat die Abrechnung gerechnet: ${m != null ? de(m) + " " + (r.p.unit || "") + " × " : ""}${eur(s2)}${sp != null ? " × " + de(sp) + " %" : ""}${r.formula && r.aB != null && r.exp != null && Math.abs(r.aB - r.exp) > 0.02 ? "" : ""}</div>`; })()}${r.aB != null && r.exp != null && Math.abs(r.aB - r.exp) > 0.02 ? `<span style="color:var(--bad)"><i>Diff.</i> ${de(r2(r.aB - r.exp))} €</span>` : ""}`;
     const shown = r.aB != null ? r.aB : r.exp, diff = r.aB != null && r.exp != null && Math.abs(r.aB - r.exp) > 0.02 ? r2(r.aB - r.exp) : null;
     return `<details class="row ${r.status}" data-key="${r.p.key}" ${openRows.has(r.p.key) ? "open" : ""}><summary class="rsum"><span class="lbl">${esc(r.p.label)}</span><span class="val">${shown == null ? "–" : eur(shown)}${diff != null ? `<small class="d">${diff > 0 ? "+" : ""}${de(diff)} €</small>` : ""}</span><span class="chip ${r.status}">${chip[r.status]}</span></summary>
       <div class="rdet"><div class="code">${esc(r.p.code)}</div><div class="amts">${amts}</div>${r.formula ? `<div class="note mono">${esc(r.formula)}</div>` : ""}${notes}</div></details>`;
@@ -515,7 +518,7 @@ $("ocrResult").addEventListener("click", e => {
   if (e.target.id === "ocrApply" && ocrPending) {
     const sel = $("ocrMonth"); if (sel) ocrTarget = { key: sel.value, pending: false };
     const vals = {};
-    $("ocrResult").querySelectorAll("[data-ob]").forEach(el => { const k = el.dataset.ob, m = $("ocrResult").querySelector(`[data-om="${k}"]`); const v = el.value.trim(); if (!v) { if (el.dataset.had === "1") vals[k] = null; return; } vals[k] = { m: m ? m.value : "", b: v }; });
+    $("ocrResult").querySelectorAll("[data-ob]").forEach(el => { const k = el.dataset.ob, m = $("ocrResult").querySelector(`[data-om="${k}"]`); const v = el.value.trim(); if (!v) { if (el.dataset.had === "1") vals[k] = null; return; } vals[k] = { m: m ? m.value : "", b: v }; const o = (ocrPending && ocrPending.abr[k]) || {}; if (o.s) { vals[k].s = o.s; if (o.sp) vals[k].sp = o.sp; } });
     ocrPending = null; $("ocrResult").hidden = true;
     if (ocrTarget.pending || !S.months[ocrTarget.key]) {
       S.pendingAbr = S.pendingAbr || {}; S.pendingAbr[ocrTarget.key] = Object.fromEntries(Object.entries(vals).filter(([, v]) => v)); save();
@@ -523,7 +526,7 @@ $("ocrResult").addEventListener("click", e => {
       return;
     }
     const target = ocrTarget.key, abr = Object.assign({}, S.months[target].abr || {});
-    for (const [k, v] of Object.entries(vals)) { if (v === null) delete abr[k]; else abr[k] = { m: v.m || ((abr[k] || {}).m || ""), b: v.b }; }
+    for (const [k, v] of Object.entries(vals)) { if (v === null) delete abr[k]; else abr[k] = Object.assign({ m: v.m || ((abr[k] || {}).m || ""), b: v.b }, v.s ? { s: v.s, sp: v.sp } : {}); }
     S.months[target].abr = abr; save();
     if (target !== S.cur) goMonth(target); else { buildAbr(); render(); }
     $("ocrStatus").hidden = false; $("ocrStatus").className = "status"; $("ocrStatus").textContent = `Werte übernommen für Abrechnung ${abrName(target)}.`;
@@ -797,12 +800,75 @@ $("wzBody").addEventListener("click", e => {
 $("openWizard").addEventListener("click", openWizard);
 $("welcomeWizard").addEventListener("click", openWizard);
 
+// ---------- Updates von Hand ----------
+$("checkUpd").addEventListener("click", async () => {
+  const b = $("checkUpd"); b.disabled = true; b.textContent = "Suche …";
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) { b.textContent = "Nur in der installierten App"; return; }
+    await reg.update();
+    await new Promise(r => setTimeout(r, 2500));
+    const w = reg.waiting || reg.installing;
+    if (w) { b.textContent = "Wird aktualisiert …"; w.postMessage("skipWaiting"); setTimeout(() => location.reload(), 1500); }
+    else b.textContent = "Du hast die neueste Version";
+  } catch (e) { b.textContent = "Keine Verbindung"; }
+  setTimeout(() => { b.disabled = false; b.textContent = "Nach Updates suchen"; }, 5000);
+});
+$("reloadApp").addEventListener("click", async () => {
+  bkStatus("App-Dateien werden neu geladen …");
+  try {
+    const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister()));
+    const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k)));
+  } catch (e) {}
+  location.reload();
+});
+
 // ---------- Offline-Stand ----------
 let offlineState = null;
 const offlineTxt = () => { if (!offlineState) return "wird geprüft …"; const [a, b] = offlineState.split("/").map(Number); return a === b ? "Alles auf dem Gerät, die App läuft komplett offline." : `${a} von ${b} Bibliotheken auf dem Gerät. Der Rest wird beim nächsten Öffnen mit Internet geladen.`; };
 
+// ---------- Feedback ----------
+function anonBackupJson() { const d = JSON.parse(backupJson()); d.anonym = true; for (const m of Object.values(d.months)) if (m.vivText) m.vivText = anonymText(m.vivText); return JSON.stringify(d); }
+function feedbackText() {
+  const lines = [`Abrechnungscheck – Feedback`, "", $("fbText").value.trim() || "(keine Beschreibung)"];
+  if ($("fbDiag").checked) {
+    lines.push("", "— Diagnose —", `Version ${APP_VERSION} · ${navigator.userAgent.replace(/\s+/g, " ").slice(0, 160)}`, `Einstellungen: ${S.set.grp} Stufe ${S.set.stf}, ${de(+S.set.woStd)} Std/Woche, ${S.set.kvArt === "pkv" ? "PKV" : "GKV"}, ${S.set.versorgungswerk === "1" ? "Versorgungswerk" : "DRV"}, BD-Satz ${S.set.bdSatz || "std"}`);
+    if (S.cur) {
+      lines.push(`Monat: Abrechnung ${abrName(S.cur)} (Arbeitsmonat ${monthName(S.cur)})`);
+      try {
+        memo = { base: {}, ev: {} }; const ev = evalMonth(S.cur), amt = $("fbAmounts").checked;
+        const bad = ev.rows.filter(r => r.status === "bad"), open = ev.rows.filter(r => r.status === "open");
+        lines.push(`Weicht ab: ${bad.length ? bad.map(r => r.p.label + (amt ? ` (erwartet ${de(r.exp)} / Abrechnung ${de(r.aB)}${r.formula ? "; " + r.formula : ""})` : "")).join("; ") : "nichts"}`);
+        if (open.length) lines.push(`Ungeprüft: ${open.map(r => r.p.label).join(", ")}`);
+        if (ev.own.msgs.length) lines.push(`Hinweise: ${ev.own.msgs.map(m => m.t.replace(/\d+,\d{2} €/g, amt ? "$&" : "… €")).join(" | ").slice(0, 900)}`);
+      } catch (e) { lines.push("Diagnose-Fehler: " + e.message); }
+    }
+    const unk = []; for (const k of Object.keys(S.months)) { const v = vivOf(k); if (v) v.tage.forEach(t => { if (t.ist && t.ist !== "/" && !knownCode(t.ist) && !(S.codes[t.ist] || {}).desc && !unk.includes(t.ist)) unk.push(t.ist); }); }
+    lines.push(`Unbekannte Dienstkürzel: ${unk.length ? unk.join(", ") : "keine"}`, `Gespeicherte Monate: ${Object.keys(S.months).length}`);
+  }
+  return lines.join("\n");
+}
+$("openFeedback").addEventListener("click", () => { $("fbStatus").hidden = true; $("feedbackDlg").showModal(); });
+$("fbClose").addEventListener("click", () => $("feedbackDlg").close());
+$("fbSend").addEventListener("click", async () => {
+  const text = feedbackText(), st = $("fbStatus"); st.hidden = false; st.className = "status";
+  const data = { title: "Abrechnungscheck Feedback", text };
+  if ($("fbBackup").checked) { try { const f = new File([anonBackupJson()], `abrechnungscheck-anonym-${new Date().toISOString().slice(0, 10)}.json`, { type: "application/json" }); if (navigator.canShare && navigator.canShare({ files: [f] })) data.files = [f]; } catch (e) {} }
+  try {
+    if (navigator.share) { await navigator.share(data); st.textContent = "Geteilt. Danke!"; if ($("fbBackup").checked && !data.files) st.textContent = "Geteilt. Die Sicherung konnte dein Handy nicht anhängen: speichere sie unter „Sicherung“ und schick sie extra."; return; }
+  } catch (e) { if (e && e.name === "AbortError") { st.textContent = "Abgebrochen."; return; } }
+  try { await navigator.clipboard.writeText(text); st.textContent = "Teilen ist hier nicht möglich. Der Text ist in der Zwischenablage, füge ihn in eine Nachricht ein."; }
+  catch (e) { $("fbText").value = text; $("fbText").select(); st.textContent = "Teilen ist hier nicht möglich. Bitte den markierten Text kopieren und verschicken."; }
+});
+
 // ---------- Neuigkeiten und Anleitung ----------
 const CHANGELOG = [
+  { v: "1.12.0", items: [
+    "Ganz unten: „Nach Updates suchen“ prüft sofort auf eine neue Version. Updates kommen jetzt auch auf dem iPhone an.",
+    "Unter „Sicherung“: „App-Dateien neu laden“, falls ein Update einmal hängt. Deine Daten bleiben erhalten.",
+    "Bei jedem fotografierten Posten steht jetzt, wie die Abrechnung gerechnet hat (Stunden × Satz). So siehst du sofort, ob Stunden oder Satz abweichen.",
+    "Oberärzte (A II–A IV): Einstellung für den BD-Stundensatz. Voreingestellt ist das normale Stundenentgelt, so wie auf den Abrechnungen gezahlt.",
+    "Ganz unten: „Feedback senden“ mit optionaler Diagnose und anonymisierter Sicherung."] },
   { v: "1.11.0", items: [
     "Kinderzulage: In den Einstellungen kannst du je Kind eintragen, bis zu welchem Monat es Kinderzulage gibt (z. B. bis zum 18. Geburtstag). Danach erwartet die App sie nicht mehr.",
     "Fotoerkennung: Ohne Zeile „Kinderzulage“ auf der Gehaltsmitteilung trägt die App keine Kinderzulage mehr ein.",

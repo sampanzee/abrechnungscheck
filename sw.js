@@ -1,6 +1,6 @@
 // Offline-Speicher: Beim Installieren werden alle App-Dateien und die Bibliotheken (PDF-Leser, Texterkennung)
 // auf dem Gerät abgelegt. Danach braucht die App kein Internet mehr, außer um nach Updates zu sehen.
-const VERSION = "abrcheck-1.11.0";
+const VERSION = "abrcheck-1.12.0";
 const RUNTIME = "abrcheck-runtime";
 const SHELL = ["./", "index.html", "style.css", "lohnsteuer.js", "netto.js", "logic.js", "abrocr.js", "ocr.js", "app.js",
   "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "deu.traineddata",
@@ -27,7 +27,8 @@ async function libStatus() { const c = await caches.open(RUNTIME); const have = 
 
 self.addEventListener("install", e => {
   // App-Dateien immer frisch vom Server, nicht aus dem Browser-Zwischenspeicher
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => warmLibs()));
+  // Nur die eigenen Dateien abwarten (iOS lässt für die Installation wenig Zeit); Bibliotheken kommen danach per "warm"
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== RUNTIME).map(k => caches.delete(k)))).then(() => self.clients.claim()));

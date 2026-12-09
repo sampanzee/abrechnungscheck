@@ -151,7 +151,7 @@
     <div class="body" id="tarifBody"></div>
   </details>
 
-  <footer>Grün: nachgerechnet und stimmt. Rot: weicht ab. Grau: noch nicht prüfbar. Alle Daten bleiben auf diesem Gerät. Ohne Gewähr, die Prüfung ersetzt keine Beratung. <span id="ver"></span></footer>
+  <footer>Grün: nachgerechnet und stimmt. Rot: weicht ab. Grau: noch nicht prüfbar. Alle Daten bleiben auf diesem Gerät. Ohne Gewähr, die Prüfung ersetzt keine Beratung. <span id="ver"></span> <button type="button" class="sec small" id="checkUpd">Nach Updates suchen</button> <button type="button" class="sec small" id="openFeedback">Feedback senden</button></footer>
 </div>
 
 <dialog id="wizard" aria-labelledby="wzTitle"><div class="dlg" id="wzBody"></div></dialog>
@@ -200,6 +200,19 @@
   </div>
 </dialog>
 
+<dialog id="feedbackDlg" aria-labelledby="fbTitle">
+  <div class="dlg">
+    <h2 id="fbTitle">Feedback senden</h2>
+    <p class="hint">Beschreibe kurz, was nicht stimmt oder was du dir wünschst. Danach öffnet sich das Teilen-Menü deines Handys, dort wählst du WhatsApp, Signal, Mail o. Ä. und den Empfänger.</p>
+    <textarea id="fbText" placeholder="Was ist dir aufgefallen?"></textarea>
+    <label class="check" for="fbDiag"><input type="checkbox" id="fbDiag" checked> Diagnose anhängen (App-Version, Monat, abweichende Posten, unbekannte Dienstkürzel, ohne Beträge)</label>
+    <label class="check" for="fbAmounts"><input type="checkbox" id="fbAmounts"> Beträge der abweichenden Posten mitsenden</label>
+    <label class="check" for="fbBackup"><input type="checkbox" id="fbBackup"> Anonymisierte Sicherung als Datei anhängen (ohne Name und Personalnummer)</label>
+    <div class="status" id="fbStatus" hidden></div>
+    <div class="nav"><button type="button" class="sec" id="fbClose">Abbrechen</button><button type="button" id="fbSend">Senden …</button></div>
+  </div>
+</dialog>
+
 <dialog id="backupDlg" aria-labelledby="bkTitle">
   <div class="dlg">
     <h2 id="bkTitle">Sicherung</h2>
@@ -217,6 +230,11 @@
         <textarea id="backup" spellcheck="false"></textarea>
         <div class="btns"><button type="button" class="sec" id="copyBackup">Als Text kopieren</button><button type="button" class="sec" id="pasteImport">Eingefügten Text importieren</button></div>
       </div>
+    </details>
+    <details>
+      <summary class="muted" style="cursor:pointer;font-size:.85rem">Update kommt nicht an? App-Dateien neu laden</summary>
+      <p class="hint">Löscht nur den Programmspeicher und lädt die App frisch. Deine Daten (Monate, Einstellungen) bleiben erhalten. Danach braucht die App einmal Internet.</p>
+      <div class="btns" style="margin-top:8px"><button type="button" class="sec" id="reloadApp">App-Dateien neu laden</button></div>
     </details>
     <details>
       <summary class="muted" style="cursor:pointer;font-size:.85rem;color:var(--bad)">Alle Daten auf diesem Gerät löschen</summary>
