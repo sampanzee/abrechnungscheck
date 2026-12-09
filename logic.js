@@ -351,6 +351,7 @@ function nachzaehlen(viv, set, codes, prevViv, nextViv, ctx) {
 // BD-Stundensatz: A I = Stundenentgelt. A II–A IV: laut Tariftabelle eigene Spalte (§ 17 Abs. 7 Unterabs. 2);
 // in der Praxis (DIAKOVERE) wird das normale Stundenentgelt gezahlt. Wahl in den Einstellungen (bdSatz).
 const bdRate = (t, g, s) => g === "A I" || !(s && s.bdSatz === "tarif") ? t.std[g].std : t.std[g].bdStd;
+const BD_KEYS = ["bd", "bdzz"]; // § 17 Abs. 7 Unterabs. 2: BD-Entgelt (Anl. IV A Abs. 9) und BD-Zuschlag (Anl. V § 4 Abs. 1)
 const bdzOf = (t, g, s) => g === "A I" || (s && s.bdSatz === "tarif") ? t.std[g].bdz : r2(t.std[g].std * 0.15);
 const POSTEN = [
   { key: "grund", label: "Entgelt", code: "JLL Entgelt", kind: "grund" },
@@ -526,6 +527,19 @@ function pruefen(viv, own, set, abr, meta) {
         else { row.status = "bad"; row.notes.push({ bad: true, t: "Fehlt in der Abrechnung." }); }
       } else continue;
     } else row.status = Math.abs(aB - row.exp) <= 0.02 && !qtyBad ? "ok" : "bad";
+    // A II–A IV: Tarif-Mindestsatz nach § 17 Abs. 7 Unterabs. 2 (eingefroren bis 31.12.2027) zum Vergleich
+    if (BD_KEYS.includes(p.key) && g !== "A I" && qq > 0) {
+      const rMin = p.rate(tA, g, Object.assign({}, set, { bdSatz: "tarif" }), viv);
+      if (rMin != null && rMin < rate - 0.005) {
+        const plus = r2(qq * (rate - rMin));
+        if (aB != null && Math.abs(aB - r2(qq * rMin)) <= 0.02) {
+          row.notes.push({ bad: true, t: `Gezahlt wurde nur der Tarif-Mindestsatz (${eur(rMin)} je ${p.unit}, § 17 Abs. 7 Unterabs. 2). Bisher zahlt die DIAKOVERE hier das volle Stundenentgelt (${eur(rate)}). Das ist tariflich zulässig, aber eine Änderung gegenüber früheren Monaten.` });
+        } else {
+          if (row.status === "ok") row.ueberTarif = plus;
+          row.notes.push({ plus: true, t: `Mehr als der Tarif verlangt: +${de(plus)} €. Für ${g} sieht der Tarif bis Ende 2027 nur ${eur(rMin)} je ${p.unit} vor (§ 17 Abs. 7 Unterabs. 2), die DIAKOVERE rechnet mit dem vollen Stundenentgelt. Ob das so bleibt, prüft die App nicht.` });
+        }
+      }
+    }
     rows.push(row);
   }
   return rows;

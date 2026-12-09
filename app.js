@@ -1,6 +1,6 @@
 // Abrechnungscheck – Oberfläche, Speicher, Einrichtung, Netto, Tarif-Editor, Fotoerkennung
 "use strict";
-const APP_VERSION = "1.13.0";
+const APP_VERSION = "1.14.0";
 const KEY = "abrcheck.app.v1";
 
 const DEF_SET = {
@@ -61,7 +61,7 @@ const einsaetzeOf = k => { const m = S.months[k] || {}; if (m.einsaetze) return 
 function kinderAt(y, m) { const n = +S.set.kinder || 0, b = S.set.kinderBis || [], ym = monthKey(y, m); let c = 0; for (let i = 0; i < n; i++) if (!b[i] || ym <= b[i]) c++; return c; }
 // Bis Mai 2026 rechnete die DIAKOVERE in 4-Wochen-Berechnungszeiträumen ab: diese Monate standardmäßig nur für Dienste zählen
 const bzOf = k => { const m = S.months[k] || {}; return m.bz != null ? !!m.bz : k < "2026-06"; };
-const setForLogic = () => Object.assign({}, S.set, { stf: +S.set.stf, kinder: +S.set.kinder || 0, kinderAt });
+const setForLogic = () => Object.assign({}, S.set, { bdSatz: "std", stf: +S.set.stf, kinder: +S.set.kinder || 0, kinderAt });
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -164,7 +164,7 @@ const SET_FIELDS = {
   agZuschussFrei: { l: "Steuerfreier Arbeitgeberzuschuss €/Monat", t: "num", help: "z. B. „NNN Zuschuss Betr.“ in der Spalte „lfd. Monat“." }
 };
 const SET_GROUPS = [
-  { t: "Tarif", keys: ["grp", "stf", "bdSatz", "woStd", "tagStd"] },
+  { t: "Tarif", keys: ["grp", "stf", "woStd", "tagStd"] },
   { t: "Zulagen", keys: ["kinder", "kinderBis", "schicht", "vl", "nefAb"] },
   { t: "Steuer", keys: ["stkl", "zkf", "kist"] },
   { t: "Kranken- und Pflegeversicherung", keys: ["kvArt", "kvz", "pvKinder", "pvKinderlos", "pkvBeitrag", "pkvBasis", "pkvZuschuss", "pkvUeberAG"] },
@@ -387,14 +387,14 @@ function render() {
 
   const chip = { ok: "geprüft", bad: "weicht ab", open: "ungeprüft" };
   $("result").innerHTML = bz ? `<div class="row open"><div class="lbl">Dieser Monat zählt nur für Dienste, Nachtstunden und die BD-Regeln. Die Gehaltsmitteilung wird nicht geprüft (Einstellung in Abschnitt 2).</div></div>` : rows.length ? rows.map(r => {
-    const notes = r.notes.map(n => typeof n === "string" ? `<div class="note">${esc(n)}</div>` : `<div class="note ${n.bad ? "bad" : ""}">${esc(n.t)}</div>`).join("");
+    const notes = r.notes.map(n => typeof n === "string" ? `<div class="note">${esc(n)}</div>` : `<div class="note ${n.bad ? "bad" : n.plus ? "plus" : ""}">${esc(n.t)}</div>`).join("");
     const amts = r.p.kind === "open"
       ? `<span><i>Abrechnung</i> ${eur(r.aB)}</span>${r.q != null ? `<span><i>Vivendi</i> ${de(r.q)} ${r.p.unit}</span>` : ""}`
       : `<span><i>Erwartet</i> ${eur(r.exp)}</span><span><i>Abrechnung</i> ${eur(r.aB)}</span>${(() => { const a = (S.months[S.cur].abr || {})[r.p.key]; if (!a || !a.s) return ""; const m = num(a.m), s2 = num(a.s), sp = num(a.sp); return `<div class="note mono" style="flex-basis:100%">So hat die Abrechnung gerechnet: ${m != null ? de(m) + " " + (r.p.unit || "") + " × " : ""}${eur(s2)}${sp != null ? " × " + de(sp) + " %" : ""}${r.formula && r.aB != null && r.exp != null && Math.abs(r.aB - r.exp) > 0.02 ? "" : ""}</div>`; })()}${r.aB != null && r.exp != null && Math.abs(r.aB - r.exp) > 0.02 ? `<span style="color:var(--bad)"><i>Diff.</i> ${de(r2(r.aB - r.exp))} €</span>` : ""}`;
     const shown = r.aB != null ? r.aB : r.exp, diff = r.aB != null && r.exp != null && Math.abs(r.aB - r.exp) > 0.02 ? r2(r.aB - r.exp) : null;
     return `<details class="row ${r.status}" data-key="${r.p.key}" ${openRows.has(r.p.key) ? "open" : ""}><summary class="rsum"><span class="lbl">${esc(r.p.label)}</span><span class="val">${shown == null ? "–" : eur(shown)}${diff != null ? `<small class="d">${diff > 0 ? "+" : ""}${de(diff)} €</small>` : ""}</span><span class="chip ${r.status}">${chip[r.status]}</span></summary>
       <div class="rdet"><div class="code">${esc(r.p.code)}</div><div class="amts">${amts}</div>${r.formula ? `<div class="note mono">${esc(r.formula)}</div>` : ""}${notes}</div></details>`;
-  }).join("") : `<div class="row open"><div class="lbl">Keine Posten gefunden.</div></div>`;
+  }).join("") + (() => { const u = r2(rows.reduce((x, r) => x + (r.ueberTarif || 0), 0)); return u > 0 ? `<div class="msg good" style="margin-top:8px">Über Tarif gezahlt: <b>+${de(u)} €</b> (Bereitschaftsdienst mit vollem Stundenentgelt statt Tarif-Mindestsatz). Details in den BD-Zeilen.</div>` : ""; })() : `<div class="row open"><div class="lbl">Keine Posten gefunden.</div></div>`;
 
   const unknown = viv.lohnarten.filter(l => !knownLa(l.name));
   $("vivShort").textContent = `${MONATE[viv.monat - 1]} ${viv.jahr}`;
@@ -838,7 +838,7 @@ function anonBackupJson() { const d = JSON.parse(backupJson()); d.anonym = true;
 function feedbackText() {
   const lines = [`Abrechnungscheck – Feedback`, "", $("fbText").value.trim() || "(keine Beschreibung)"];
   if ($("fbDiag").checked) {
-    lines.push("", "— Diagnose —", `Version ${APP_VERSION} · ${navigator.userAgent.replace(/\s+/g, " ").slice(0, 160)}`, `Einstellungen: ${S.set.grp} Stufe ${S.set.stf}, ${de(+S.set.woStd)} Std/Woche, ${S.set.kvArt === "pkv" ? "PKV" : "GKV"}, ${S.set.versorgungswerk === "1" ? "Versorgungswerk" : "DRV"}, BD-Satz ${S.set.bdSatz || "std"}`);
+    lines.push("", "— Diagnose —", `Version ${APP_VERSION} · ${navigator.userAgent.replace(/\s+/g, " ").slice(0, 160)}`, `Einstellungen: ${S.set.grp} Stufe ${S.set.stf}, ${de(+S.set.woStd)} Std/Woche, ${S.set.kvArt === "pkv" ? "PKV" : "GKV"}, ${S.set.versorgungswerk === "1" ? "Versorgungswerk" : "DRV"}`);
     if (S.cur) {
       lines.push(`Monat: Abrechnung ${abrName(S.cur)} (Arbeitsmonat ${monthName(S.cur)})`);
       try {
@@ -869,6 +869,9 @@ $("fbSend").addEventListener("click", async () => {
 
 // ---------- Neuigkeiten und Anleitung ----------
 const CHANGELOG = [
+  { v: "1.14.0", items: [
+    "iPhone: Der Hinweis „Neue Version verfügbar“ soll jetzt auch ohne den Knopf „Nach Updates suchen“ erscheinen.",
+    "Oberärzte (A II–A IV): Zahlt die DIAKOVERE beim Bereitschaftsdienst mehr als der Tarif mindestens verlangt, steht das grün in der Zeile, und unter der Liste steht die Summe. Der Schalter „BD-Stundensatz“ entfällt dafür."] },
   { v: "1.13.0", items: [
     "Zeitguthaben bei Vollzeit: Die App erkennt jetzt auch die Vivendi-Lohnart „Üst. Ausz.VZ“ und rechnet mit dem Stundenentgelt.",
     "Monate bis Mai 2026 (4-Wochen-Berechnungszeiträume) zählen automatisch nur für Dienste und werden nicht geprüft. Über den Haken unter „2 · Gehaltsmitteilung“ änderbar."] },
@@ -961,9 +964,23 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       const nw = reg.installing; if (!nw) return;
       nw.addEventListener("statechange", () => { if (nw.state === "installed" && navigator.serviceWorker.controller) banner(nw); });
     });
-    reg.update().catch(() => {});
+    // iOS meldet „updatefound“ oft nicht: nach jeder Suche selbst nachsehen (wie der Knopf)
+    const offer = w => { if (!navigator.serviceWorker.controller) return; if (w.state === "installed") banner(w); else w.addEventListener("statechange", () => { if (w.state === "installed") banner(w); }); };
+    let busy = false;
+    const probe = async () => {
+      if (busy || !navigator.onLine) return; busy = true;
+      try { await reg.update(); } catch (e) {}
+      for (const t of [1500, 4000, 10000]) {
+        await new Promise(r => setTimeout(r, t));
+        const w = reg.waiting || reg.installing; if (w) { offer(w); break; }
+      }
+      busy = false;
+    };
+    probe();
     navigator.serviceWorker.ready.then(r => { if (r.active) r.active.postMessage("warm"); });
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") probe(); });
+    window.addEventListener("pageshow", e => { if (e.persisted) probe(); });
+    window.addEventListener("focus", probe);
   }).catch(() => {});
   navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.libs) { offlineState = e.data.libs; const el = document.getElementById("offlineState"); if (el) el.textContent = offlineTxt(); } });
   let reloaded = false;
