@@ -152,7 +152,8 @@
     if (right.summeVor != null) r.summe.b = right.summeVor;
     if (r.summe.lfd != null && r.grund && r.grund.lfd != null) {
       const vl = r.vl && r.vl.lfd != null ? r.vl.lfd : 0, kinder = Math.round((r.summe.lfd - r.grund.lfd - vl) * 100) / 100;
-      if (kinder >= 0 && (!abr.kinder || Math.abs(parseFloat(abr.kinder.b.replace(",", ".")) - kinder) > 0.02)) abr.kinder = { b: fmt(kinder) };
+      // nur korrigieren, wenn eine Kinderzulage-Zeile gelesen wurde; ohne Zeile gibt es keine Kinderzulage
+      if ((abr.kinder || r.kinder) && kinder >= 0 && kinder <= 700 && (!abr.kinder || Math.abs(parseFloat(abr.kinder.b.replace(",", ".")) - kinder) > 0.02)) abr.kinder = { b: fmt(kinder) };
     }
     if (r.summe && r.summe.lfd != null) abr.summeLfd = { b: fmt(r.summe.lfd) };
     if (r.nnl) { if (r.nnl.lfd != null) abr.nnlL = { b: fmt(r.nnl.lfd) }; if (r.nnl.b != null) abr.nnlV = { b: fmt(r.nnl.b) }; }

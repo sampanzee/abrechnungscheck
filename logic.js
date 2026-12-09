@@ -378,7 +378,8 @@ function zgRate(t, g, s, v) {
   const tz = (s.woStd || VOLLZEIT) / VOLLZEIT, e = t.monat[g] ? t.monat[g][s.stf - 1] : null; if (e == null) return null;
   const k = byDate(KINDER, v.jahr, v.monat), sz = byDate(SCHICHT, v.jahr, v.monat);
   const szB = sz && s.schicht !== "0" ? Math.max(50, sz[s.schicht] * tz) : 0;
-  return r2((e * tz + (k ? k.v * s.kinder * tz : 0) + szB * tz) / (4.348 * (s.woStd || VOLLZEIT)));
+  const nK = s.kinderAt ? s.kinderAt(v.jahr, v.monat) : s.kinder;
+  return r2((e * tz + (k ? k.v * nK * tz : 0) + szB * tz) / (4.348 * (s.woStd || VOLLZEIT)));
 }
 // Vertretungs-Kürzel im Dienstplan. Ziffer = Fallgruppe, Buchstabe a = nur Mo–Fr 6–22 Uhr, b = Wochenende/Feiertag/Nacht.
 // Bestätigt: 1b (Diensttausch WE/FT/Nacht), 2b (aus Frei, 120 €), 3a (50 €). Der Rest ist aus § 17 Abs. 1 abgeleitet.
@@ -420,10 +421,13 @@ function pruefen(viv, own, set, abr, meta) {
       rows.push(row); continue;
     }
     if (p.kind === "kinder") {
-      if (!set.kinder && aB == null) continue;
+      // Anzahl Kinder mit Zulage im Abrechnungsmonat (einzelne Kinder können ein Enddatum haben)
+      const nK = set.kinderAt ? set.kinderAt(am.y, am.m) : set.kinder;
+      if (!nK && !set.kinder && aB == null) continue;
       const k = byDate(KINDER, am.y, am.m);
       if (!k) row.notes.push("Kein Betrag für diesen Monat hinterlegt.");
-      else fixRow(row, r2(k.v * set.kinder * tz), `${eur(k.v)} × ${set.kinder} ${set.kinder === 1 ? "Kind" : "Kinder"}${tz < 1 ? ` × ${de(set.woStd)}/${de(VOLLZEIT, 1)}` : ""}`);
+      else fixRow(row, r2(k.v * nK * tz), nK ? `${eur(k.v)} × ${nK} ${nK === 1 ? "Kind" : "Kinder"}${tz < 1 ? ` × ${de(set.woStd)}/${de(VOLLZEIT, 1)}` : ""}` : "Keine Kinderzulage mehr (Enddatum in den Einstellungen)");
+      if (nK < set.kinder) row.notes.push(`${set.kinder - nK} ${set.kinder - nK === 1 ? "Kind bekommt" : "Kinder bekommen"} in diesem Monat keine Kinderzulage mehr (Enddatum in den Einstellungen).`);
       rows.push(row); continue;
     }
     if (p.kind === "sz") {

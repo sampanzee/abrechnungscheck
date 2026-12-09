@@ -1,6 +1,6 @@
 // Offline-Speicher: Beim Installieren werden alle App-Dateien und die Bibliotheken (PDF-Leser, Texterkennung)
 // auf dem Gerät abgelegt. Danach braucht die App kein Internet mehr, außer um nach Updates zu sehen.
-const VERSION = "abrcheck-1.10.0";
+const VERSION = "abrcheck-1.11.0";
 const RUNTIME = "abrcheck-runtime";
 const SHELL = ["./", "index.html", "style.css", "lohnsteuer.js", "netto.js", "logic.js", "abrocr.js", "ocr.js", "app.js",
   "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "deu.traineddata",

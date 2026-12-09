@@ -1,6 +1,6 @@
 // Abrechnungscheck – Oberfläche, Speicher, Einrichtung, Netto, Tarif-Editor, Fotoerkennung
 "use strict";
-const APP_VERSION = "1.10.0";
+const APP_VERSION = "1.11.0";
 const KEY = "abrcheck.app.v1";
 
 const DEF_SET = {
@@ -53,7 +53,9 @@ function evalMonthRaw(key) {
 const nefSammelnOf = k => { const m = S.months[k] || {}; if (m.nefSammeln != null) return !!m.nefSammeln; return !!(S.set.nefAb && k < S.set.nefAb); };
 // Einsätze je Art; ältere Daten hatten nur ein Feld (NEF 3)
 const einsaetzeOf = k => { const m = S.months[k] || {}; if (m.einsaetze) return m.einsaetze; return m.nefEinsaetze != null ? { nef3: m.nefEinsaetze } : {}; };
-const setForLogic = () => Object.assign({}, S.set, { stf: +S.set.stf, kinder: +S.set.kinder || 0 });
+// Kinder mit Kinderzulage in einem Monat: alle, deren Enddatum noch nicht überschritten ist
+function kinderAt(y, m) { const n = +S.set.kinder || 0, b = S.set.kinderBis || [], ym = monthKey(y, m); let c = 0; for (let i = 0; i < n; i++) if (!b[i] || ym <= b[i]) c++; return c; }
+const setForLogic = () => Object.assign({}, S.set, { stf: +S.set.stf, kinder: +S.set.kinder || 0, kinderAt });
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -99,7 +101,7 @@ function netFor(key, ev) {
   const tz = (+S.set.woStd || VOLLZEIT) / VOLLZEIT, g = S.set.grp, st = +S.set.stf;
   const tA = tarifFor(A.y, A.m), tW = tarifFor(y, m);
   if (!tA || !tW || !tA.monat[g] || !tW.monat[g]) return null;
-  const kiA = byDate(KINDER, A.y, A.m), kiW = byDate(KINDER, y, m), n = +S.set.kinder || 0;
+  const kiA = byDate(KINDER, A.y, A.m), kiW = byDate(KINDER, y, m), nA = kinderAt(A.y, A.m), nW = kinderAt(y, m);
   let frei = 0, stpfl = 0, zg = 0, nichtZV = 0;
   ev.rows.forEach(r => {
     if (["grund", "kinder"].includes(r.p.key)) return;
@@ -117,8 +119,8 @@ function netFor(key, ev) {
     }
   }
   const res = Netto.abrechnung(nettoParams(), {
-    jahr: A.y, entgelt: r2(tA.monat[g][st - 1] * tz), kinder: r2((kiA ? kiA.v : 0) * n * tz), vl: +S.set.vl || 0,
-    arbeitsJahr: y, entgeltArbeitsmonat: r2(tW.monat[g][st - 1] * tz), kinderArbeitsmonat: r2((kiW ? kiW.v : 0) * n * tz), vlArbeitsmonat: +S.set.vl || 0,
+    jahr: A.y, entgelt: r2(tA.monat[g][st - 1] * tz), kinder: r2((kiA ? kiA.v : 0) * nA * tz), vl: +S.set.vl || 0,
+    arbeitsJahr: y, entgeltArbeitsmonat: r2(tW.monat[g][st - 1] * tz), kinderArbeitsmonat: r2((kiW ? kiW.v : 0) * nW * tz), vlArbeitsmonat: +S.set.vl || 0,
     zulagenStpfl: r2(stpfl), zulagenNichtZV: r2(nichtZV), zulagenFrei: r2(frei), zeitguthaben: r2(zg), nnlL: nnlL || 0, nnlV: nnlV || 0
   });
   res.nnlFrom = nnlFrom; res.paramsJahr = Math.max(A.y, y) > 2026;
@@ -131,7 +133,8 @@ const SET_FIELDS = {
   stf: { l: "Stufe", t: "select", opts: () => (TARIF[TARIF.length - 1].monat[S.set.grp] || []).map((_, i) => [String(i + 1), "Stufe " + (i + 1)]), help: "Unter „Stf“, z. B. „06“ für Stufe 6." },
   woStd: { l: "Std/Woche laut Vertrag", t: "num", help: "Unter „TZ-Zähl“. Vollzeit sind 38,5 Std. Wird beim Laden eines Vivendi-PDFs übernommen." },
   tagStd: { l: "Std/Tag", t: "num", help: "Steht in Vivendi unter „Stunden/Tag“, wird beim Laden übernommen." },
-  kinder: { l: "Kinder mit Kinderzulage", t: "int", help: "Anzahl der Kinder, für die du „JLL Kinderzulage“ bekommst." },
+  kinder: { l: "Kinder mit Kinderzulage", t: "int", help: "Anzahl der Kinder, für die du „JLL Kinderzulage“ bekommst oder zuletzt bekommen hast. Fällt die Zulage für ein Kind weg (z. B. mit 18 oder nach der Ausbildung), trag darunter beim Kind den letzten Monat mit Zulage ein." },
+  kinderBis: { l: "Kinderzulage bis", t: "kinderbis", help: "Je Kind der letzte Monat, in dem es Kinderzulage gibt. Leer lassen, solange die Zulage läuft." },
   schicht: { l: "Schichtzulage", t: "select", opts: () => [["18", "Schichtarbeit über mind. 18 Std"], ["13", "Schichtarbeit über mind. 13 Std"], ["0", "keine"]], help: "Steht als „JLL Schichtzulage“ auf der Gehaltsmitteilung." },
   vl: { l: "VL-Zulage € je Monat", t: "num", help: "„JLL VL Zulage“ in der Spalte „lfd. Monat“." },
   stkl: { l: "Steuerklasse", t: "select", opts: () => [["1", "I"], ["2", "II"], ["3", "III"], ["4", "IV"], ["5", "V"], ["6", "VI"]], help: "Auf der Gehaltsmitteilung unter „St Kl“." },
@@ -155,7 +158,7 @@ const SET_FIELDS = {
 };
 const SET_GROUPS = [
   { t: "Tarif", keys: ["grp", "stf", "woStd", "tagStd"] },
-  { t: "Zulagen", keys: ["kinder", "schicht", "vl", "nefAb"] },
+  { t: "Zulagen", keys: ["kinder", "kinderBis", "schicht", "vl", "nefAb"] },
   { t: "Steuer", keys: ["stkl", "zkf", "kist"] },
   { t: "Kranken- und Pflegeversicherung", keys: ["kvArt", "kvz", "pvKinder", "pvKinderlos", "pkvBeitrag", "pkvBasis", "pkvZuschuss", "pkvUeberAG"] },
   { t: "Altersvorsorge und Abzüge", keys: ["versorgungswerk", "bveSatz", "zvSatz", "entgeltumwandlung", "vwlSparrate", "agZuschussFrei"] }
@@ -165,13 +168,15 @@ function fieldHtml(k, prefix) {
   const f = SET_FIELDS[k], id = prefix + k, v = S.set[k];
   if ((S.set.kvArt === "pkv" && GKV_ONLY.includes(k)) || (S.set.kvArt !== "pkv" && PKV_ONLY.includes(k))) return "";
   if (f.t === "select") return `<label class="f" for="${id}">${f.l}<select id="${id}" data-k="${k}">${f.opts().map(([val, txt]) => `<option value="${esc(val)}" ${String(v) === String(val) ? "selected" : ""}>${esc(txt)}</option>`).join("")}</select></label>`;
+  if (f.t === "kinderbis") { const n = +S.set.kinder || 0, b = S.set.kinderBis || []; if (!n) return ""; return Array.from({ length: n }, (_, i) => `<label class="f" for="${id}-${i}">Kind ${i + 1}: Kinderzulage bis (leer = läuft)<input type="month" id="${id}-${i}" data-k="${k}" data-i="${i}" value="${esc(b[i] || "")}"></label>`).join(""); }
   if (f.t === "month") return `<label class="f" for="${id}">${f.l}<input type="month" id="${id}" data-k="${k}" value="${esc(v || "")}"></label>`;
   if (f.t === "check") return `<label class="check" for="${id}"><input type="checkbox" id="${id}" data-k="${k}" ${v ? "checked" : ""}> ${f.l}</label>`;
   return `<label class="f" for="${id}">${f.l}<input id="${id}" data-k="${k}" class="num" inputmode="${f.t === "int" ? "numeric" : "decimal"}" value="${esc(f.t === "int" ? (v ?? "") : de(+v || 0))}"></label>`;
 }
 function readField(el) {
   const k = el.dataset.k, f = SET_FIELDS[k]; if (!f) return;
-  if (f.t === "month") S.set[k] = el.value || "";
+  if (f.t === "kinderbis") { const b = (S.set.kinderBis || []).slice(); b[+el.dataset.i] = el.value || ""; S.set.kinderBis = b; }
+  else if (f.t === "month") S.set[k] = el.value || "";
   else if (f.t === "check") S.set[k] = el.checked;
   else if (f.t === "num") S.set[k] = num(el.value) ?? 0;
   else if (f.t === "int") S.set[k] = Math.max(0, Math.round(num(el.value) ?? 0));
@@ -190,7 +195,7 @@ function buildSettings() {
   $("setShort").textContent = `${S.set.grp} · Stufe ${S.set.stf} · ${de(+S.set.woStd)} Std`;
 }
 $("setBody").addEventListener("change", e => {
-  if (e.target.dataset.k) { readField(e.target); save(); if (["grp", "kvArt"].includes(e.target.dataset.k)) buildSettings(); render(); return; }
+  if (e.target.dataset.k) { readField(e.target); save(); if (["grp", "kvArt", "kinder"].includes(e.target.dataset.k)) buildSettings(); render(); return; }
   if (e.target.dataset.ub) {
     const items = Object.entries(S.urlBase).sort(); const i = +e.target.dataset.i;
     if (e.target.dataset.ub === "k") { const [ok, ov] = items[i]; delete S.urlBase[ok]; if (e.target.value) S.urlBase[e.target.value] = ov; }
@@ -499,7 +504,7 @@ async function onPhoto(e) {
       ${shown.map(k => { const v = r.abr[k], noM = ["grund", "kinder", "sz", "netLfd", "netVor", "nnlL", "nnlV", "bruLfd", "bruVor"].includes(k);
         return `<span class="${v.sure ? "" : "unsure"}">${v.sure ? "✓" : "⚠"} ${esc(OCR_LABEL[k] || k)}${v.guessed ? " <small class=muted>(vermutet)</small>" : ""}${v.missing ? " <small class=muted>(nicht gelesen)</small>" : ""}</span>
         ${noM ? "<span></span>" : `<input class="num" inputmode="decimal" data-om="${k}" value="${esc(v.m || "")}" aria-label="${esc(OCR_LABEL[k] || k)} Menge">`}
-        <input class="num ${v.sure ? "" : "unsure"}" inputmode="decimal" data-ob="${k}" value="${esc(v.b || "")}" aria-label="${esc(OCR_LABEL[k] || k)} Betrag">`; }).join("")}</div>
+        <input class="num ${v.sure ? "" : "unsure"}" inputmode="decimal" data-ob="${k}" data-had="${v.b ? 1 : 0}" value="${esc(v.b || "")}" aria-label="${esc(OCR_LABEL[k] || k)} Betrag">`; }).join("")}</div>
       <p class="hint">✓ bestätigt (Satz × Menge oder Summe stimmt) · ⚠ unsicher, bitte prüfen. Du kannst jeden Wert hier direkt ändern.</p>
       <div class="btns" style="margin-top:8px"><button type="button" id="ocrApply">Werte übernehmen</button><button type="button" class="sec" id="ocrDiscard">Verwerfen</button></div>`;
     $("ocrResult").hidden = false;
@@ -510,15 +515,15 @@ $("ocrResult").addEventListener("click", e => {
   if (e.target.id === "ocrApply" && ocrPending) {
     const sel = $("ocrMonth"); if (sel) ocrTarget = { key: sel.value, pending: false };
     const vals = {};
-    $("ocrResult").querySelectorAll("[data-ob]").forEach(el => { const k = el.dataset.ob, m = $("ocrResult").querySelector(`[data-om="${k}"]`); if (!el.value.trim()) return; vals[k] = { m: m ? m.value : "", b: el.value.trim() }; });
+    $("ocrResult").querySelectorAll("[data-ob]").forEach(el => { const k = el.dataset.ob, m = $("ocrResult").querySelector(`[data-om="${k}"]`); const v = el.value.trim(); if (!v) { if (el.dataset.had === "1") vals[k] = null; return; } vals[k] = { m: m ? m.value : "", b: v }; });
     ocrPending = null; $("ocrResult").hidden = true;
     if (ocrTarget.pending || !S.months[ocrTarget.key]) {
-      S.pendingAbr = S.pendingAbr || {}; S.pendingAbr[ocrTarget.key] = vals; save();
+      S.pendingAbr = S.pendingAbr || {}; S.pendingAbr[ocrTarget.key] = Object.fromEntries(Object.entries(vals).filter(([, v]) => v)); save();
       $("ocrStatus").className = "status"; $("ocrStatus").textContent = `Gespeichert. Lade das Vivendi-PDF für ${monthName(ocrTarget.key)}, dann wird die Abrechnung automatisch zugeordnet.`;
       return;
     }
     const target = ocrTarget.key, abr = Object.assign({}, S.months[target].abr || {});
-    for (const [k, v] of Object.entries(vals)) abr[k] = { m: v.m || ((abr[k] || {}).m || ""), b: v.b };
+    for (const [k, v] of Object.entries(vals)) { if (v === null) delete abr[k]; else abr[k] = { m: v.m || ((abr[k] || {}).m || ""), b: v.b }; }
     S.months[target].abr = abr; save();
     if (target !== S.cur) goMonth(target); else { buildAbr(); render(); }
     $("ocrStatus").hidden = false; $("ocrStatus").className = "status"; $("ocrStatus").textContent = `Werte übernommen für Abrechnung ${abrName(target)}.`;
@@ -574,6 +579,22 @@ $("exportBtn").addEventListener("click", () => {
   a.href = URL.createObjectURL(blob); a.download = `abrechnungscheck-sicherung-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   bkStatus(`Sicherung mit ${Object.keys(S.months).length} Monaten gespeichert.`);
+});
+// Sicherung ohne Name, Personalnummer und Vivendi-Benutzer (für Rückmeldungen an die Entwicklung)
+const MON_RE = "(Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)";
+function anonymText(t) {
+  return String(t || "")
+    .replace(new RegExp("\\S+, [^\\n]*? - " + MON_RE + " (\\d{4})", "g"), "Anonym - $1 $2")
+    .replace(/PersNr\s*[\d ]+,\s*LBNR\s*\d+/g, "PersNr 000000, LBNR 000000")
+    .replace(/Gedruckt von:\s*\S+/g, "Gedruckt von: anonym");
+}
+$("exportAnonBtn").addEventListener("click", () => {
+  const d = JSON.parse(backupJson()); d.anonym = true;
+  for (const m of Object.values(d.months)) if (m.vivText) m.vivText = anonymText(m.vivText);
+  const blob = new Blob([JSON.stringify(d)], { type: "application/json" }), a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `abrechnungscheck-anonym-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  bkStatus("Anonymisierte Sicherung gespeichert: ohne Name, Personalnummer und Vivendi-Benutzer. Beträge und Dienstzeiten sind enthalten.");
 });
 $("importBtn").addEventListener("click", () => $("importFile").click());
 $("importFile").addEventListener("change", async e => {
@@ -698,7 +719,7 @@ const WZ = [
     <div class="status" id="wzStatus" ${wzFound ? "" : "hidden"}>${wzFound || ""}</div>
     <p class="hint">Ohne Foto geht es auch: dann mit „Weiter“ alles von Hand eintragen. Die App sagt bei jedem Feld, wo es auf der Gehaltsmitteilung steht.</p>` },
   { t: "Tarif und Arbeitszeit", keys: ["grp", "stf", "woStd"], help: "Auf der Gehaltsmitteilung links unter „1. Tarif“: „Tar-Grp“ ist die Entgeltgruppe, „Stf“ die Stufe und „TZ-Zähl“ deine Wochenstunden." },
-  { t: "Zulagen", keys: ["kinder", "schicht", "vl", "nefAb"], help: "Links in der Spalte „lfd. Monat“: „JLL Kinderzulage“, „JLL VL Zulage“. Die Schichtzulage steht unter „Vormonate“." },
+  { t: "Zulagen", keys: ["kinder", "kinderBis", "schicht", "vl", "nefAb"], help: "Links in der Spalte „lfd. Monat“: „JLL Kinderzulage“, „JLL VL Zulage“. Die Schichtzulage steht unter „Vormonate“." },
   { t: "Steuer", keys: ["stkl", "zkf", "kist"], help: "In der Kopfzeile der Gehaltsmitteilung: „St Kl“ (Steuerklasse), „Konf“ (Konfession, leer = keine Kirchensteuer) und „Kinder-Freib.“." },
   { t: "Krankenversicherung", keys: ["kvArt", "kvz", "pvKinder", "pvKinderlos", "pkvBeitrag", "pkvBasis", "pkvZuschuss", "pkvUeberAG"], help: "Gesetzlich: nur die ersten vier Felder. Privat: nur die Felder „Nur privat“. Den Zusatzbeitrag nennt deine Krankenkasse auf ihrer Website (AOK Niedersachsen 2026: 2,98 %). Für die Pflegeversicherung zählen Kinder unter 25 Jahren." },
   { t: "Altersvorsorge und Abzüge", keys: ["versorgungswerk", "bveSatz", "zvSatz", "entgeltumwandlung", "vwlSparrate", "agZuschussFrei"], help: "Rechts auf der Gehaltsmitteilung: „Gesamtbeitrag BVE“ (Versorgungswerk), „AN-Beitrag ZV“, „UnterstützKasse“ (Entgeltumwandlung), „Vw-Leistung“ (VL-Sparrate). Links „NNN Zuschuss Betr.“ (steuerfreier Zuschuss)." },
@@ -760,7 +781,7 @@ function wzRender() {
 }
 let wzPdf = false;
 function openWizard() { wzStep = 0; wzFound = ""; wzRender(); $("wizard").showModal(); }
-$("wzBody").addEventListener("change", e => { if (e.target.dataset.k) { readField(e.target); save(); if (["grp", "kvArt"].includes(e.target.dataset.k)) wzRender(); } });
+$("wzBody").addEventListener("change", e => { if (e.target.dataset.k) { readField(e.target); save(); if (["grp", "kvArt", "kinder"].includes(e.target.dataset.k)) wzRender(); } });
 $("wzBody").addEventListener("change", e => { if (e.target.id === "wzCam" || e.target.id === "wzGal") wzPhoto(e); });
 $("wzBody").addEventListener("click", e => {
   if (e.target.id === "wzCamBtn") $("wzCam").click();
@@ -782,6 +803,11 @@ const offlineTxt = () => { if (!offlineState) return "wird geprüft …"; const 
 
 // ---------- Neuigkeiten und Anleitung ----------
 const CHANGELOG = [
+  { v: "1.11.0", items: [
+    "Kinderzulage: In den Einstellungen kannst du je Kind eintragen, bis zu welchem Monat es Kinderzulage gibt (z. B. bis zum 18. Geburtstag). Danach erwartet die App sie nicht mehr.",
+    "Fotoerkennung: Ohne Zeile „Kinderzulage“ auf der Gehaltsmitteilung trägt die App keine Kinderzulage mehr ein.",
+    "In der Prüfliste nach dem Foto löscht ein geleertes Feld den Wert jetzt wirklich.",
+    "Neu unter „Sicherung“: Anonymisierte Sicherung ohne Name und Personalnummer, z. B. um sie für Rückmeldungen weiterzugeben."] },
   { v: "1.10.0", items: [
     "Private Krankenversicherung: Du kannst angeben, ob du den Beitrag selbst zahlst (üblich) oder der Arbeitgeber ihn abzieht, und den Basisanteil für die Steuer eintragen. Die Netto-Schätzung stimmt dadurch für Privatversicherte.",
     "Je nach Krankenversicherung zeigen die Einstellungen nur noch die passenden Felder.",

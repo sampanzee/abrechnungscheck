@@ -101,6 +101,7 @@
         </div>
         <label class="check" for="nefSammeln"><input type="checkbox" id="nefSammeln"> NEF in diesem Monat nur zum Sammeln von Fahrten (kein Einsatzzuschlag, BD-Stunden zählen trotzdem)</label>
       </div>
+      <p class="hint">Änderungen in diesen Feldern werden sofort gespeichert, ein Knopf ist nicht nötig. Zum Löschen eines Werts das Feld einfach leeren.</p>
       <div class="abr" id="abrForm"></div>
       <div class="abr">
         <span class="n">SV-pflichtige ZV-Umlage lfd. Monat<small>Seite 1 links, Zeile „NNL SV-PflichtZV“, Spalte „lfd. Monat“. Fehlt in vielen Monaten, dann leer lassen.</small></span><span></span>
@@ -205,6 +206,7 @@
     <p class="hint">Deine Daten liegen nur in diesem Browser. Speichere ab und zu eine Sicherung, z.&nbsp;B. vor einem Handywechsel. Beim Importieren werden vorhandene Monate ergänzt, nicht gelöscht.</p>
     <div class="btns">
       <button type="button" id="exportBtn">Sicherungsdatei speichern</button>
+      <button type="button" class="sec" id="exportAnonBtn">Anonymisierte Sicherung (für Rückmeldungen)</button>
       <input type="file" id="importFile" class="vh" accept="application/json,.json" tabindex="-1" aria-hidden="true">
       <button type="button" class="sec" id="importBtn">Sicherungsdatei importieren</button>
     </div>
