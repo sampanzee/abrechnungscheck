@@ -23,23 +23,27 @@
   function abrechnung(p, a) {
     const zvAN = v => c(v * (p.zvSatz || 0) / 100);
     // laufender Monat
+    // zukL/zukV/zukSZ: individuell versteuerte ZV-Umlage („ind-verstZUK“, „IndV-Zuk-SZ“), wird versteuert, aber nicht ausgezahlt
+    // gwv: geldwerter Vorteil Jobrad (versteuert, als Sachbezug wieder einbehalten); jobrad: Leasingrate, vom Netto abgezogen
+    const zukL = a.zukL || 0, zukV = a.zukV || 0, zukSZ = a.zukSZ || 0, gwv = a.gwv || 0, jobrad = a.jobrad || 0;
     const bruttoL = c(a.entgelt + a.kinder + a.vl);
-    const zvL = zvAN(a.entgelt);
-    const stpflL = c(bruttoL - (p.entgeltumwandlung || 0) - zvL);
+    const zvL = zvAN(a.entgelt - jobrad); // Jobrad-Leasing mindert das ZV-pflichtige Entgelt (geprüft an einer Abrechnung: 1,3 % × (Entgelt − Leasingrate))
+    const stpflL = c(bruttoL + zukL + gwv - (p.entgeltumwandlung || 0) - zvL);
     const tL = L.monat(lstOpts(p, a.jahr), stpflL, 0);
     const svL = sv(p, a.jahr, c(stpflL + (a.nnlL || 0)), 0);
     // PKV: Zuschuss kommt steuerfrei dazu; den Beitrag zieht nur ab, wer ihn über den Arbeitgeber zahlt
     const pkvNetto = p.pkv ? c((p.pkvZuschuss || 0) - (p.pkvUeberAG ? (p.pkvBeitrag || 0) : 0)) : 0;
-    const auszL = c(bruttoL - tL.lst - tL.soli - tL.kist - svL.summe - zvL - (p.entgeltumwandlung || 0) - (p.vwlSparrate || 0) + (p.agZuschussFrei || 0) + pkvNetto);
+    const auszL = c(bruttoL - tL.lst - tL.soli - tL.kist - svL.summe - zvL - (p.entgeltumwandlung || 0) - (p.vwlSparrate || 0) + (p.agZuschussFrei || 0) + pkvNetto - jobrad);
     // Vormonate: aufgerollt im Arbeitsmonat
-    const stpflArb = c(a.entgeltArbeitsmonat + a.kinderArbeitsmonat + a.vlArbeitsmonat - (p.entgeltumwandlung || 0) - zvAN(a.entgeltArbeitsmonat));
+    const stpflArb = c(a.entgeltArbeitsmonat + a.kinderArbeitsmonat + a.vlArbeitsmonat + (a.zukArb != null ? a.zukArb : zukL) + gwv - (p.entgeltumwandlung || 0) - zvAN(a.entgeltArbeitsmonat - jobrad));
     const zvV = zvAN(a.zulagenStpfl - (a.zulagenNichtZV || 0) + a.zeitguthaben);
-    const nz = c(a.zulagenStpfl - zvV);
+    const nz = c(a.zulagenStpfl + zukV - zvV);
     const o = lstOpts(p, a.arbeitsJahr);
     const t0 = L.monat(o, stpflArb, 0), t1 = L.monat(o, stpflArb + nz, 0);
     let lstV = c(t1.lst - t0.lst), soliV = c(t1.soli - t0.soli), kistV = c(t1.kist - t0.kist);
-    if (a.zeitguthaben > 0) { const s = L.monat(o, stpflArb + nz, a.zeitguthaben, (stpflArb + nz) * 12); lstV = c(lstV + s.lstSonst); soliV = c(soliV + s.soliSonst); kistV = c(kistV + s.kistSonst); }
-    const svV = sv(p, a.arbeitsJahr, c(nz + a.zeitguthaben + (a.nnlV || 0)), stpflArb);
+    const sonst = c(a.zeitguthaben + zukSZ);
+    if (sonst > 0) { const s = L.monat(o, stpflArb + nz, sonst, (stpflArb + nz) * 12); lstV = c(lstV + s.lstSonst); soliV = c(soliV + s.soliSonst); kistV = c(kistV + s.kistSonst); }
+    const svV = sv(p, a.arbeitsJahr, c(nz + sonst + (a.nnlV || 0)), stpflArb);
     const bruttoV = c(a.zulagenStpfl + a.zulagenFrei + a.zeitguthaben);
     const auszV = c(bruttoV - lstV - soliV - kistV - svV.summe - zvV);
     return { lfd: { brutto: bruttoL, lst: tL.lst, soli: tL.soli, kist: tL.kist, sv: svL, zv: zvL, ausz: auszL },

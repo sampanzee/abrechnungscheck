@@ -15,6 +15,7 @@
     { key: "uezz", re: /[üu]berst/i, col: "vor" },
     { key: "so", re: /sonntag/i, col: "vor" },
     { key: "ft", re: /feiertag|oster|pfingst|mai\s*\/?\s*weihn/i, col: "vor", sum: true },
+    { key: "nacht", re: /nachtarb/i, col: "vor" },
     { key: "na", re: /w[äa]hrend\s*B/i, col: "vor", multi: ["na1", "na2"] },
     { key: "bd", re: /bereitschafts/i, col: "vor" },
     { key: "ftbd", re: /FZZ/i, col: "vor", sum: true },
@@ -23,6 +24,9 @@
     { key: "nef", re: /einsatz|rettungsd/i, col: "vor", sum: true },
     { key: "krank", re: /kr[kc]\.?\s*-?\s*au|krank.*auf/i, col: "vor" },
     { key: "url", re: /ur[il1]\.?\s*-?\s*au|au\s*-?\s*s?chlag/i, col: "vor" },
+    { key: "zukSZ", re: /Zu[kK]\W*SZ/i, col: "vor" },
+    { key: "zuk", re: /v[eo]rst\W*Z\s*u\s*k|ind\W*verst/i, col: "both" },
+    { key: "gwv", re: /\bGWV\b|geldw/i, col: "lfd" },
     { key: "nnl", re: /SV-?\s*Pflicht\s*Z/i, col: "both" },
     { key: "summe", re: /summe\s*ges|gesamtbrut/i, col: "both" }
   ];
@@ -31,10 +35,16 @@
     const words = lines.flatMap(l => l.words).filter(w => w.text && w.text.trim());
     if (!words.length) return [];
     const hs = words.map(w => w.y1 - w.y0).sort((a, b) => a - b), mh = hs[Math.floor(hs.length / 2)] || 20;
-    words.sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1));
+    // Schräglage (schief oder gewölbt fotografiert): Neigung je Höhe aus den nächstgelegenen von der Erkennung gefundenen Zeilen
+    const sl = lines.map(l => (l.words || []).filter(w => w.text && /[\wäöüÄÖÜ]/.test(w.text))).filter(ws => ws.length >= 2 && /[A-Za-zÄÖÜäöü]{2}/.test(ws[0].text + (ws[1] || {}).text) && /\d,\d\d$/.test(ws[ws.length - 1].text)).map(ws => {
+      const a = ws[0], b = ws[ws.length - 1], dx = (b.x0 + b.x1) / 2 - (a.x0 + a.x1) / 2;
+      return dx > mh * 10 ? { y: (a.y0 + a.y1) / 2, s: ((b.y0 + b.y1) / 2 - (a.y0 + a.y1) / 2) / dx } : null; }).filter(v => v && Math.abs(v.s) < 0.15);
+    const slopeAt = y => { if (sl.length < 3) return 0; const n = sl.slice().sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y)).slice(0, 5).map(v => v.s).sort((a, b) => a - b); return n[Math.floor(n.length / 2)]; };
+    const yOf = w => { if (w._y == null) { const cy = (w.y0 + w.y1) / 2, cx = (w.x0 + w.x1) / 2; w._y = cy - slopeAt(cy) * cx; } return w._y; };
+    words.sort((a, b) => yOf(a) - yOf(b));
     const out = [];
     for (const w of words) {
-      const cy = (w.y0 + w.y1) / 2, last = out[out.length - 1];
+      const cy = yOf(w), last = out[out.length - 1];
       if (last && Math.abs(cy - last.cy) < mh * 0.55) { last.words.push(w); last.cy = (last.cy * (last.words.length - 1) + cy) / last.words.length; }
       else out.push({ cy, words: [w] });
     }
@@ -139,6 +149,8 @@
       if (/summe\s*ges|gesa?n?mtbrut/i.test(t)) { let am = amounts(lines[i], cols); if (!am.some(a => a.col === "vor") && i + 1 < lines.length) am = am.concat(amounts(lines[i + 1], cols).filter(a => a.col === "vor")); am.forEach(a => { out[a.col === "vor" ? "summeVor" : "summeLfd"] = a.v; }); }
       const mo = t.match(/f[üu]r\s+(Januar|Februar|M[äa]rz|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\s+(20\d\d)/i);
       if (mo && !out.monatKey) { const M = ["januar","februar","märz","april","mai","juni","juli","august","september","oktober","november","dezember"]; const i = M.indexOf(mo[1].toLowerCase().replace("marz", "märz")); if (i >= 0) { out.monatKey = mo[2] + "-" + String(i + 1).padStart(2, "0"); out.monat = mo[1] + " " + mo[2]; } }
+      if (/Jobrad/i.test(t) && !/GWV/i.test(t)) { const am = amounts(lines[i], null); if (am.length) out.jobrad = am[am.length - 1].v; }
+      if (/Sachbezug/i.test(t)) { const am = amounts(lines[i], null); if (am.length) out.sachbezug = am[am.length - 1].v; }
       if (/berweisungs/i.test(t)) { const am = amounts(lines[i], null); if (am.length) out.ueberw = am[am.length - 1].v; }
     }
     return out;
@@ -148,7 +160,7 @@
   function toAbr(left, right) {
     const r = left.res, abr = {};
     for (const k of ["grund", "kinder"]) if (r[k] && (r[k].lfd != null || r[k].b != null)) abr[k] = { b: fmt(r[k].lfd != null ? r[k].lfd : r[k].b) };
-    for (const k of ["sz", "zg", "uezz", "so", "ft", "na1", "na2", "bd", "bdzz", "ftbd", "vtz", "nef", "url", "krank"]) if (r[k]) { abr[k] = { m: r[k].m != null ? fmt(r[k].m) : "", b: fmt(r[k].b != null ? r[k].b : r[k].lfd) }; if (r[k].ok) abr[k].ok = true; if (r[k].alt != null) abr[k].alt = fmt(r[k].alt); if (r[k].guessed) abr[k].guessed = true; if (r[k].satz != null) { abr[k].s = fmt(r[k].satz); if (r[k].satzPct != null && Math.abs(r[k].satzPct - 100) > 0.01) abr[k].sp = fmt(r[k].satzPct); } }
+    for (const k of ["sz", "zg", "uezz", "so", "ft", "nacht", "na1", "na2", "bd", "bdzz", "ftbd", "vtz", "nef", "url", "krank"]) if (r[k]) { abr[k] = { m: r[k].m != null ? fmt(r[k].m) : "", b: fmt(r[k].b != null ? r[k].b : r[k].lfd) }; if (r[k].ok) abr[k].ok = true; if (r[k].alt != null) abr[k].alt = fmt(r[k].alt); if (r[k].guessed) abr[k].guessed = true; if (r[k].satz != null) { abr[k].s = fmt(r[k].satz); if (r[k].satzPct != null && Math.abs(r[k].satzPct - 100) > 0.01) abr[k].sp = fmt(r[k].satzPct); } }
     r.summe = r.summe || {};
     if (right.summeLfd != null) r.summe.lfd = right.summeLfd;
     if (right.summeVor != null) r.summe.b = right.summeVor;
@@ -158,12 +170,17 @@
       if ((abr.kinder || r.kinder) && kinder >= 0 && kinder <= 700 && (!abr.kinder || Math.abs(parseFloat(abr.kinder.b.replace(",", ".")) - kinder) > 0.02)) abr.kinder = { b: fmt(kinder) };
     }
     if (r.summe && r.summe.lfd != null) abr.summeLfd = { b: fmt(r.summe.lfd) };
+    if (r.zuk) { if (r.zuk.lfd != null) abr.zukL = { b: fmt(r.zuk.lfd) }; if (r.zuk.b != null) abr.zukV = { b: fmt(r.zuk.b) }; }
+    if (r.zukSZ && r.zukSZ.b != null) abr.zukSZ = { b: fmt(r.zukSZ.b) };
+    const gwv = r.gwv ? (r.gwv.lfd != null ? r.gwv.lfd : r.gwv.b) : right.sachbezug;
+    if (gwv != null) abr.gwv = { b: fmt(Math.abs(gwv)) };
+    if (right.jobrad != null) abr.jobrad = { b: fmt(Math.abs(right.jobrad)) };
     if (r.nnl) { if (r.nnl.lfd != null) abr.nnlL = { b: fmt(r.nnl.lfd) }; if (r.nnl.b != null) abr.nnlV = { b: fmt(r.nnl.b) }; }
     if (right.netLfd != null) abr.netLfd = { b: fmt(right.netLfd) };
     if (right.netVor != null) abr.netVor = { b: fmt(right.netVor) };
     // Summenabgleich Vormonate
     const sumVor = Object.entries(abr).filter(([k]) => !["grund", "kinder", "netLfd", "netVor", "nnlL", "nnlV", "summeLfd"].includes(k)).reduce((s, [, v]) => s + (parseFloat(String(v.b).replace(",", ".")) || 0), 0);
-    const VOR = ["sz", "zg", "uezz", "so", "ft", "na1", "na2", "bd", "bdzz", "ftbd", "vtz", "nef", "url", "krank"];
+    const VOR = ["sz", "zg", "uezz", "so", "ft", "nacht", "na1", "na2", "bd", "bdzz", "ftbd", "vtz", "nef", "url", "krank"];
     const val = k => abr[k] ? parseFloat(String(abr[k].b).replace(",", ".")) || 0 : 0;
     const sumOf = () => Math.round(VOR.reduce((s, k) => s + val(k), 0) * 100) / 100;
     const check = { sumVor: sumOf(), summeVor: r.summe.b != null ? r.summe.b : null, summeLfd: r.summe.lfd != null ? r.summe.lfd : null, ueberw: right.ueberw != null ? right.ueberw : null };
@@ -177,8 +194,9 @@
     const nl = abr.netLfd ? val("netLfd") : null, nv = abr.netVor ? val("netVor") : null;
     check.okNet = check.ueberw != null && nl != null && nv != null && Math.abs(nl + nv - check.ueberw) < 0.02;
     if (check.okNet) { abr.netLfd.ok = abr.netVor.ok = true; }
-    const lfd = (abr.grund ? val("grund") : NaN) + (abr.kinder ? val("kinder") : 0) + (r.vl && r.vl.lfd != null ? r.vl.lfd : 0);
+    const lfd = (abr.grund ? val("grund") : NaN) + (abr.kinder ? val("kinder") : 0) + (r.vl && r.vl.lfd != null ? r.vl.lfd : 0) + (abr.gwv ? val("gwv") : 0);
     check.okLfd = check.summeLfd != null && Math.abs(lfd - check.summeLfd) < 0.02;
+    if (check.okLfd && abr.gwv) abr.gwv.ok = true;
     return { abr, check };
   }
   // Persönliche Merkmale für die Einrichtung (Kopf der Gehaltsmitteilung und Abzüge)
@@ -207,6 +225,9 @@
     P.zbAN = amt(/AN-?Beitrag\s*zum\s*ZB\s+(-?[\d.]+,\d{2})/i);
     P.rvAN = amt(/AN-?Beitrag\s*zur\s*RV\s+(-?[\d.]+,\d{2})/i);
     P.bveGesamt = amt(/Gesamtbeitrag\s*BVE\s+(-?[\d.]+,\d{2})/i);
+    P.pkvKV = amt(/Zusch\S*\s*frei\S*\s*KV\s+(-?[\d.]+,\d{2})/i);
+    P.pkvPV = amt(/Zusch\S*\s*frei\S*\s*PV\s+(-?[\d.]+,\d{2})/i);
+    P.jobrad = amt(/LR\s*Jobrad\s+(-?[\d.]+,\d{2})/i);
     P.zvAN = amt(/AN-?Beitrag\s*ZV\s+(-?[\d.]+,\d{2})/i);
     P.unterstuetzung = amt(/Unterst\S*Kasse\s+(-?[\d.]+,\d{2})/i);
     P.vwl = amt(/Vw-?Leistung\s+(-?[\d.]+,\d{2})/i);

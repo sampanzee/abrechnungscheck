@@ -101,7 +101,7 @@
       results.push(root.AbrOCR.parse(wordsOf(L.data), wordsOf(R.data)));
       res = root.AbrOCR.combine(results);
       res.passes = results.length;
-      const keys = Object.keys(res.abr).filter(k => k !== "summeLfd");
+      const keys = Object.keys(res.abr).filter(k => !["summeLfd", "zukL", "zukV", "zukSZ", "gwv", "jobrad"].includes(k)); // Nettoposten ohne Gegenrechnung bremsen nicht
       if (keys.length && keys.every(k => res.abr[k].sure) && res.check.okVor) break;
     }
     return res;

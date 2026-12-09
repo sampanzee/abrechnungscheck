@@ -1,6 +1,6 @@
 // Abrechnungscheck – Oberfläche, Speicher, Einrichtung, Netto, Tarif-Editor, Fotoerkennung
 "use strict";
-const APP_VERSION = "1.14.0";
+const APP_VERSION = "1.14.1";
 const KEY = "abrcheck.app.v1";
 
 const DEF_SET = {
@@ -124,12 +124,25 @@ function netFor(key, ev) {
       if (l != null || v != null) { nnlL = l; nnlV = v; nnlFrom = k; break; }
     }
   }
+  // Versteuerte ZV-Umlage und Jobrad: aus dieser Abrechnung, sonst aus einer früheren desselben Jahres (Vormonate dann geschätzt)
+  const X = k => num((abr[k] || {}).b);
+  let ex = { zukL: X("zukL"), zukV: X("zukV"), zukSZ: X("zukSZ"), gwv: X("gwv"), jobrad: X("jobrad") }, exFrom = null;
+  const exAny = a => ["zukL", "zukV", "zukSZ", "gwv", "jobrad"].some(k => num((a[k] || {}).b) != null);
+  if (!exAny(abr)) {
+    for (const k of Object.keys(S.months).sort().reverse()) {
+      if (k >= key) continue; const kA = addMonths(+k.slice(0, 4), +k.slice(5, 7), 2); if (kA.y !== A.y) continue;
+      const a = S.months[k].abr || {}; if (!exAny(a)) continue;
+      const zl = num((a.zukL || {}).b), eg = num((a.grund || {}).b);
+      ex = { zukL: zl, zukV: zl != null && eg ? r2(zl / eg * (stpfl - nichtZV + zg)) : null, zukSZ: null, gwv: num((a.gwv || {}).b), jobrad: num((a.jobrad || {}).b) }; exFrom = k; break;
+    }
+  }
   const res = Netto.abrechnung(nettoParams(), {
     jahr: A.y, entgelt: r2(tA.monat[g][st - 1] * tz), kinder: r2((kiA ? kiA.v : 0) * nA * tz), vl: +S.set.vl || 0,
     arbeitsJahr: y, entgeltArbeitsmonat: r2(tW.monat[g][st - 1] * tz), kinderArbeitsmonat: r2((kiW ? kiW.v : 0) * nW * tz), vlArbeitsmonat: +S.set.vl || 0,
-    zulagenStpfl: r2(stpfl), zulagenNichtZV: r2(nichtZV), zulagenFrei: r2(frei), zeitguthaben: r2(zg), nnlL: nnlL || 0, nnlV: nnlV || 0
+    zulagenStpfl: r2(stpfl), zulagenNichtZV: r2(nichtZV), zulagenFrei: r2(frei), zeitguthaben: r2(zg), nnlL: nnlL || 0, nnlV: nnlV || 0,
+    zukL: Math.abs(ex.zukL || 0), zukV: Math.abs(ex.zukV || 0), zukSZ: Math.abs(ex.zukSZ || 0), gwv: Math.abs(ex.gwv || 0), jobrad: Math.abs(ex.jobrad || 0)
   });
-  res.nnlFrom = nnlFrom; res.paramsJahr = Math.max(A.y, y) > 2026;
+  res.nnlFrom = nnlFrom; res.exFrom = exFrom; res.paramsJahr = Math.max(A.y, y) > 2026;
   return res;
 }
 
@@ -233,11 +246,11 @@ function buildAbr() {
   $("bzMonth").checked = bzOf(S.cur);
   $("nefSammeln").checked = nefSammelnOf(S.cur);
   { const e = einsaetzeOf(S.cur); document.querySelectorAll("[data-ein]").forEach(el => { el.value = e[el.dataset.ein] ?? ""; }); }
-  for (const k of ["netLfd", "netVor", "nnlL", "nnlV", "bruLfd", "bruVor"]) $(k).value = (abr[k] || {}).b || "";
+  for (const k of ["netLfd", "netVor", "nnlL", "nnlV", "zukL", "zukV", "zukSZ", "gwv", "jobrad", "bruLfd", "bruVor"]) $(k).value = (abr[k] || {}).b || "";
 }
 function readAbr() {
   const abr = {};
-  for (const k of ["netLfd", "netVor", "nnlL", "nnlV", "bruLfd", "bruVor"]) abr[k] = { b: $(k).value };
+  for (const k of ["netLfd", "netVor", "nnlL", "nnlV", "zukL", "zukV", "zukSZ", "gwv", "jobrad", "bruLfd", "bruVor"]) abr[k] = { b: $(k).value };
   const prev = S.months[S.cur].abr || {};
   for (const p of POSTEN) { const m = $("m-" + p.key), b = $("b-" + p.key); abr[p.key] = { m: m ? m.value : "", b: b ? b.value : "" }; const o = prev[p.key]; if (o && o.s && o.b === abr[p.key].b) { abr[p.key].s = o.s; if (o.sp) abr[p.key].sp = o.sp; } }
   S.months[S.cur].abr = abr; save();
@@ -357,7 +370,7 @@ function render() {
         ${row("Zusatzversorgung (Eigenbeitrag)", -L.zv, -V.zv)}
         ${S.set.entgeltumwandlung ? row("Entgeltumwandlung", -(+S.set.entgeltumwandlung), null) : ""}${S.set.vwlSparrate ? row("VL-Sparrate", -(+S.set.vwlSparrate), null) : ""}${S.set.agZuschussFrei ? row("Steuerfreier Zuschuss", +S.set.agZuschussFrei, null) : ""}
         <tr class="sum"><td>Auszahlung</td><td>${eur(L.ausz)}</td><td>${eur(V.ausz)}</td></tr></tbody></table></div>
-        <p class="hint">Lohnsteuer nach dem Programmablaufplan 2026 des BMF. Die Zulagen der Vormonate werden wie auf der Gehaltsmitteilung im Arbeitsmonat aufgerollt, das Zeitguthaben läuft als sonstiger Bezug.${nt.nnlFrom ? ` Die SV-pflichtige ZV-Umlage ist aus der Abrechnung ${abrName(nt.nnlFrom)} übernommen.` : ""}${nt.paramsJahr ? " Für 2027 sind noch die Steuer- und Beitragswerte 2026 hinterlegt (anpassbar unter „Tarifwerte“)." : ""}</p></details></div>`;
+        <p class="hint">Lohnsteuer nach dem Programmablaufplan 2026 des BMF. Die Zulagen der Vormonate werden wie auf der Gehaltsmitteilung im Arbeitsmonat aufgerollt, das Zeitguthaben läuft als sonstiger Bezug.${nt.nnlFrom ? ` Die SV-pflichtige ZV-Umlage ist aus der Abrechnung ${abrName(nt.nnlFrom)} übernommen.` : ""}${nt.exFrom ? ` Versteuerte ZV-Umlage und Jobrad sind aus der Abrechnung ${abrName(nt.exFrom)} übernommen, der Anteil der Vormonate ist geschätzt.` : ""}${nt.paramsJahr ? " Für 2027 sind noch die Steuer- und Beitragswerte 2026 hinterlegt (anpassbar unter „Tarifwerte“)." : ""}</p></details></div>`;
   }
   $("brutto").hidden = bz;
   // Vergleich erwartet / laut Gehaltsmitteilung
@@ -476,9 +489,9 @@ $("pdf").addEventListener("change", async e => {
 $("useText").addEventListener("click", () => loadViv($("vivText").value));
 
 // ---------- Gehaltsmitteilung per Foto ----------
-const OCR_LABEL = Object.assign(Object.fromEntries(POSTEN.map(p => [p.key, p.label])), { bruLfd: "Summe Gesamtbrutto lfd. Monat", bruVor: "Summe Gesamtbrutto Vormonate", netLfd: "Auszahlung lfd. Monat", netVor: "Auszahlung Vormonate", nnlL: "SV-pflichtige ZV-Umlage lfd.", nnlV: "SV-pflichtige ZV-Umlage Vormonate", summeLfd: "Summe lfd. Monat" });
+const OCR_LABEL = Object.assign(Object.fromEntries(POSTEN.map(p => [p.key, p.label])), { bruLfd: "Summe Gesamtbrutto lfd. Monat", bruVor: "Summe Gesamtbrutto Vormonate", netLfd: "Auszahlung lfd. Monat", netVor: "Auszahlung Vormonate", nnlL: "SV-pflichtige ZV-Umlage lfd.", nnlV: "SV-pflichtige ZV-Umlage Vormonate", zukL: "Versteuerte ZV-Umlage lfd.", zukV: "Versteuerte ZV-Umlage Vormonate", zukSZ: "Versteuerte ZV-Umlage Sonderzahlung", gwv: "Jobrad geldwerter Vorteil", jobrad: "Jobrad Leasingrate", summeLfd: "Summe lfd. Monat" });
 let ocrPending = null;
-const OCR_ORDER = ["grund", "kinder", "sz", "zg", "uezz", "so", "ft", "nacht", "x2412", "na1", "na2", "bd", "bdzz", "ftbd", "vtz", "nef", "url", "krank", "nnlL", "nnlV", "bruLfd", "bruVor", "netLfd", "netVor"];
+const OCR_ORDER = ["grund", "kinder", "sz", "zg", "uezz", "so", "ft", "nacht", "x2412", "na1", "na2", "bd", "bdzz", "ftbd", "vtz", "nef", "url", "krank", "nnlL", "nnlV", "zukL", "zukV", "zukSZ", "gwv", "jobrad", "bruLfd", "bruVor", "netLfd", "netVor"];
 let ocrTarget = null;
 $("photoBtn").addEventListener("click", () => $("photo").click());
 $("camBtn").addEventListener("click", () => $("photoCam").click());
@@ -510,7 +523,7 @@ async function onPhoto(e) {
     const sumTxt = c.summeVor != null ? (c.okVor ? `<div class="msg good">Summe der Vormonate ${eur(c.summeVor)} passt zu den erkannten Posten.</div>` : `<div class="msg warn">Erkannte Posten ergeben ${eur(c.sumVor)}, auf der Gehaltsmitteilung steht als Summe der Vormonate ${eur(c.summeVor)}. Ein Posten fehlt oder ist falsch gelesen.</div>`) : `<div class="msg">Die Summe der Vormonate („Summe Gesamtbrutto“) war nicht lesbar.</div>`;
     $("ocrResult").innerHTML = `${tgtHtml}${sumTxt}${missing.length ? `<div class="msg warn">Nicht gelesen, laut Vivendi aber zu erwarten: ${esc(missing.map(k => OCR_LABEL[k] || k).join(", "))}. Die Felder sind unten leer, bitte von Hand eintragen.</div>` : ""}
       <div class="ocrlist" style="margin-top:8px"><span class="h eyebrow">Posten</span><span class="h eyebrow r">Menge</span><span class="h eyebrow r">Betrag €</span>
-      ${shown.map(k => { const v = r.abr[k], noM = ["grund", "kinder", "sz", "netLfd", "netVor", "nnlL", "nnlV", "bruLfd", "bruVor"].includes(k);
+      ${shown.map(k => { const v = r.abr[k], noM = ["grund", "kinder", "sz", "netLfd", "netVor", "nnlL", "nnlV", "zukL", "zukV", "zukSZ", "gwv", "jobrad", "bruLfd", "bruVor"].includes(k);
         return `<span class="${v.sure ? "" : "unsure"}">${v.sure ? "✓" : "⚠"} ${esc(OCR_LABEL[k] || k)}${v.guessed ? " <small class=muted>(vermutet)</small>" : ""}${v.missing ? " <small class=muted>(nicht gelesen)</small>" : ""}</span>
         ${noM ? "<span></span>" : `<input class="num" inputmode="decimal" data-om="${k}" value="${esc(v.m || "")}" aria-label="${esc(OCR_LABEL[k] || k)} Menge">`}
         <input class="num ${v.sure ? "" : "unsure"}" inputmode="decimal" data-ob="${k}" data-had="${v.b ? 1 : 0}" value="${esc(v.b || "")}" aria-label="${esc(OCR_LABEL[k] || k)} Betrag">`; }).join("")}</div>
@@ -561,7 +574,7 @@ $("nextM").addEventListener("click", () => { const k = Object.keys(S.months).sor
 $("ownBody").addEventListener("change", e => { const d = e.target.dataset.d; if (!d) return; const m = S.months[S.cur]; m.kurz = m.kurz || {}; if (e.target.checked) m.kurz[d] = true; else delete m.kurz[d]; save(); render(); });
 $("clearAbr").addEventListener("click", () => { S.months[S.cur].abr = {}; save(); buildAbr(); render(); });
 $("abrForm").addEventListener("input", () => { readAbr(); render(); });
-["netLfd", "netVor", "nnlL", "nnlV", "bruLfd", "bruVor"].forEach(id => $(id).addEventListener("input", () => { readAbr(); render(); }));
+["netLfd", "netVor", "nnlL", "nnlV", "zukL", "zukV", "zukSZ", "gwv", "jobrad", "bruLfd", "bruVor"].forEach(id => $(id).addEventListener("input", () => { readAbr(); render(); }));
 $("planSpaet").addEventListener("change", e => { S.months[S.cur].planSpaet = e.target.checked; save(); render(); });
 $("bzMonth").addEventListener("change", e => { S.months[S.cur].bz = e.target.checked; save(); render(); });
 $("nefSammeln").addEventListener("change", e => { S.months[S.cur].nefSammeln = e.target.checked; save(); render(); });
@@ -740,9 +753,15 @@ function applyProfil(P, monatKey) {
   const got = [], set = (k, v, txt) => { if (v == null || v === "" || Number.isNaN(v)) return; S.set[k] = v; got.push(txt); };
   if (P.grp && GRUPPEN.includes(P.grp)) set("grp", P.grp, `Entgeltgruppe ${P.grp}`);
   if (P.stf) set("stf", String(P.stf), `Stufe ${P.stf}`);
-  if (P.woStd && P.woStd > 5 && P.woStd <= 48) set("woStd", P.woStd, `${de(P.woStd)} Std/Woche`);
-  const tz = (+S.set.woStd || VOLLZEIT) / VOLLZEIT;
   const [y, m] = monatKey ? monatKey.split("-").map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1];
+  if (P.woStd && P.woStd > 5 && P.woStd <= 48) set("woStd", P.woStd, `${de(P.woStd)} Std/Woche`);
+  else if (P.entgelt && P.grp && P.stf) {
+    // ohne lesbare Teilzeit-Angabe: Stunden aus dem Entgelt im Verhältnis zur Tabelle
+    const ws = [[y, m], (() => { const a = addMonths(y, m, 2); return [a.y, a.m]; })()].map(([yy, mm]) => { const t = tarifFor(yy, mm), v = t && t.monat[P.grp] && t.monat[P.grp][+P.stf - 1]; return v ? P.entgelt / v * VOLLZEIT : null; }).filter(w => w && w > 5 && w <= 48.1);
+    const w = ws.find(w => Math.abs(w - VOLLZEIT) < 0.05) ? VOLLZEIT : ws[0];
+    if (w) set("woStd", Math.round(w * 100) / 100, w === VOLLZEIT ? "Vollzeit (38,5 Std/Woche)" : `${de(w)} Std/Woche (aus dem Entgelt berechnet)`);
+  }
+  const tz = (+S.set.woStd || VOLLZEIT) / VOLLZEIT;
   if (P.kinderzulage) { const k = byDate(KINDER, y, m); if (k) { const n = Math.round(P.kinderzulage / (k.v * tz)); if (n >= 1 && n <= 10) set("kinder", n, `${n} ${n === 1 ? "Kind" : "Kinder"} mit Kinderzulage`); } } else if (P.entgelt) set("kinder", 0, "keine Kinderzulage");
   if (P.schichtzulage) { const sz = byDate(SCHICHT, y, m); if (sz) { const d18 = Math.abs(P.schichtzulage - sz["18"] * tz), d13 = Math.abs(P.schichtzulage - sz["13"] * tz); set("schicht", d18 <= d13 ? "18" : "13", `Schichtzulage (${d18 <= d13 ? "18" : "13"}-Std-Schichtarbeit)`); } }
   if (P.vl != null) set("vl", P.vl, `VL-Zulage ${de(P.vl)} €`);
@@ -755,10 +774,16 @@ function applyProfil(P, monatKey) {
     if (P.zbAN) { const z = Math.round(P.zbAN / kvBrutto * 200 * 100) / 100; if (z > 0 && z < 6) set("kvz", z, `Zusatzbeitrag ${de(z)} %`); }
     if (P.bveGesamt) { const b = Math.round(P.bveGesamt / kvBrutto * 1000) / 10; if (b > 10 && b < 25) set("bveSatz", b, `Versorgungswerk ${de(b, 1)} %`); }
   }
+  if (!P.kvAN && (P.pkvKV != null || P.pkvPV != null)) {
+    const z = r2((P.pkvKV || 0) + (P.pkvPV || 0));
+    set("kvArt", "pkv", "privat versichert"); set("pkvZuschuss", z, `Arbeitgeberzuschuss PKV ${de(z)} €`); set("pkvUeberAG", "0", "PKV-Beitrag zahlst du selbst");
+    if (!(+S.set.pkvBeitrag > 0)) set("pkvBeitrag", r2(z * 2), `PKV-Beitrag geschätzt ${de(r2(z * 2))} € (doppelter Zuschuss, bitte prüfen)`);
+    if (P.bveGesamt && P.entgelt) { const b = Math.round(P.bveGesamt / Math.min(P.entgelt, Netto.SV[2026].BBGRV) * 1000) / 10; if (b > 10 && b < 25) set("bveSatz", b, `Versorgungswerk ${de(b, 1)} %`); }
+  }
   if (P.pvKinder != null) set("pvKinder", P.pvKinder, `Pflegeversicherung: ${P.pvKinderlos ? "kinderlos" : P.pvKinder + (P.pvKinder >= 5 ? " oder mehr" : "") + " Kind" + (P.pvKinder === 1 ? "" : "er")} (PV-Satz ${de(P.pvSatz)} %)`);
   if (P.pvKinderlos != null) S.set.pvKinderlos = !!P.pvKinderlos;
   if (P.bveGesamt) set("versorgungswerk", "1", "Ärzteversorgung (Versorgungswerk)"); else if (P.rvAN) set("versorgungswerk", "0", "Deutsche Rentenversicherung");
-  if (P.zvAN && P.entgelt) { const z = Math.round(P.zvAN / P.entgelt * 10000) / 100; if (z > 0 && z < 5) set("zvSatz", z, `Zusatzversorgung ${de(z)} %`); }
+  if (P.zvAN && P.entgelt) { const z = Math.round(P.zvAN / (P.entgelt - (P.jobrad || 0)) * 10000) / 100; if (z > 0 && z < 5) set("zvSatz", z, `Zusatzversorgung ${de(z)} %`); }
   set("entgeltumwandlung", P.unterstuetzung || 0, P.unterstuetzung ? `Entgeltumwandlung ${de(P.unterstuetzung)} €` : "keine Entgeltumwandlung");
   set("vwlSparrate", P.vwl || 0, P.vwl ? `VL-Sparrate ${de(P.vwl)} €` : "keine VL-Sparrate");
   set("agZuschussFrei", P.nnn || 0, P.nnn ? `steuerfreier Zuschuss ${de(P.nnn)} €` : "kein steuerfreier Zuschuss");
@@ -869,6 +894,11 @@ $("fbSend").addEventListener("click", async () => {
 
 // ---------- Neuigkeiten und Anleitung ----------
 const CHANGELOG = [
+  { v: "1.14.1", items: [
+    "Fotoerkennung: schief oder gewölbt fotografierte Abrechnungen werden besser gelesen, „Nachtarbeit“ wird erkannt.",
+    "Privat Versicherte: Der Schnellstart übernimmt den PKV-Zuschuss vom Foto. Den Basisanteil der PKV und den Kinderfreibetrag bitte in den Einstellungen prüfen.",
+    "Neue Felder unter „2 · Gehaltsmitteilung“: versteuerte ZV-Umlage („ind-verstZUK“) und Jobrad. Sie werden ins Netto eingerechnet und vom Foto gelesen.",
+    "Vollzeit wird beim Schnellstart jetzt aus dem Entgelt erkannt."] },
   { v: "1.14.0", items: [
     "iPhone: Der Hinweis „Neue Version verfügbar“ soll jetzt auch ohne den Knopf „Nach Updates suchen“ erscheinen.",
     "Oberärzte (A II–A IV): Zahlt die DIAKOVERE beim Bereitschaftsdienst mehr als der Tarif mindestens verlangt, steht das grün in der Zeile, und unter der Liste steht die Summe. Der Schalter „BD-Stundensatz“ entfällt dafür."] },
