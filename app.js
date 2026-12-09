@@ -1,6 +1,6 @@
 // Abrechnungscheck – Oberfläche, Speicher, Einrichtung, Netto, Tarif-Editor, Fotoerkennung
 "use strict";
-const APP_VERSION = "1.12.0";
+const APP_VERSION = "1.13.0";
 const KEY = "abrcheck.app.v1";
 
 const DEF_SET = {
@@ -46,8 +46,12 @@ function evalMonthRaw(key) {
   const c0 = win.reduce((x, k) => x + (S.months[k] && vivOf(k) ? bdTage(vivOf(k)) : 0), 0);
   const ctx = { rates, c0, known: !miss.length, missing: miss.map(monthName).join(", "), planSpaet: !!S.months[key].planSpaet, kurz: S.months[key].kurz || {}, nefSammeln: nefSammelnOf(key) };
   const own = nachzaehlen(viv, setForLogic(), S.codes, vivOf(neighbour(key, -1)), vivOf(neighbour(key, 1)), ctx);
-  const rows = S.months[key].bz ? [] : pruefen(viv, own, setForLogic(), S.months[key].abr || {}, { nefSammeln: nefSammelnOf(key), einsaetze: einsaetzeOf(key) });
-  return { viv, own, rows };
+  // auch für „nur Dienste“-Monate rechnen: die Werte dienen als Schätzung für den Urlaubsaufschlag späterer Monate
+  const all = pruefen(viv, own, setForLogic(), S.months[key].abr || {}, { nefSammeln: nefSammelnOf(key), einsaetze: einsaetzeOf(key) });
+  // Urlaubs-/Krankheitsaufschlag mit teils geschätztem Satz: Abweichung nur als Hinweis, nicht als Fehler
+  const ks = prevKeys(viv).map(baseOf);
+  if (ks.some(b => b && b.est)) all.forEach(r => { if (["url", "krank"].includes(r.p.key) && r.status === "bad" && r.exp != null && r.aB != null) { r.status = "open"; r.notes.push(`Abweichung ${de(r2(r.aB - r.exp))} €: Der Satz ist teils geschätzt, weil für einen der drei Vormonate keine fotografierte Abrechnung vorliegt. Für eine genaue Prüfung diese Abrechnungen fotografieren oder unter „Einstellungen“ Startwerte eintragen.`); } });
+  return { viv, own, rows: bzOf(key) ? [] : all, all };
 }
 // NEF nur zum Sammeln: im Monat angehakt, sonst alle Monate vor „NEF regulär ab“ aus den Einstellungen
 const nefSammelnOf = k => { const m = S.months[k] || {}; if (m.nefSammeln != null) return !!m.nefSammeln; return !!(S.set.nefAb && k < S.set.nefAb); };
@@ -55,6 +59,8 @@ const nefSammelnOf = k => { const m = S.months[k] || {}; if (m.nefSammeln != nul
 const einsaetzeOf = k => { const m = S.months[k] || {}; if (m.einsaetze) return m.einsaetze; return m.nefEinsaetze != null ? { nef3: m.nefEinsaetze } : {}; };
 // Kinder mit Kinderzulage in einem Monat: alle, deren Enddatum noch nicht überschritten ist
 function kinderAt(y, m) { const n = +S.set.kinder || 0, b = S.set.kinderBis || [], ym = monthKey(y, m); let c = 0; for (let i = 0; i < n; i++) if (!b[i] || ym <= b[i]) c++; return c; }
+// Bis Mai 2026 rechnete die DIAKOVERE in 4-Wochen-Berechnungszeiträumen ab: diese Monate standardmäßig nur für Dienste zählen
+const bzOf = k => { const m = S.months[k] || {}; return m.bz != null ? !!m.bz : k < "2026-06"; };
 const setForLogic = () => Object.assign({}, S.set, { stf: +S.set.stf, kinder: +S.set.kinder || 0, kinderAt });
 
 const $ = id => document.getElementById(id);
@@ -74,9 +80,9 @@ function baseOf(k) {
   let r = null;
   const hb = S.urlBase[k];
   if (hb != null && hb !== "") r = { v: num(hb), src: "Startwert" };
-  else if (S.months[k] && !S.months[k].bz) {
+  else if (S.months[k]) {
     const ev = evalMonth(k);
-    if (ev && ev.viv.jahr) { let sum = 0, est = false; ev.rows.forEach(x => { if (BASE_EXCL.has(x.p.key)) return; const v = x.aB != null ? x.aB : x.exp; if (v == null) return; if (x.aB == null) est = true; sum += v; }); r = { v: r2(sum), src: est ? "Schätzung" : "Abrechnung", est }; }
+    if (ev && ev.viv.jahr) { let sum = 0, est = bzOf(k); ev.all.forEach(x => { if (BASE_EXCL.has(x.p.key)) return; const v = x.aB != null ? x.aB : x.exp; if (v == null) return; if (x.aB == null) est = true; sum += v; }); r = { v: r2(sum), src: est ? "Schätzung" : "Abrechnung", est }; }
   }
   return memo.base[k] = r;
 }
@@ -224,7 +230,7 @@ function buildAbr() {
   }
   $("abrForm").innerHTML = h;
   $("planSpaet").checked = !!S.months[S.cur].planSpaet;
-  $("bzMonth").checked = !!S.months[S.cur].bz;
+  $("bzMonth").checked = bzOf(S.cur);
   $("nefSammeln").checked = nefSammelnOf(S.cur);
   { const e = einsaetzeOf(S.cur); document.querySelectorAll("[data-ein]").forEach(el => { el.value = e[el.dataset.ein] ?? ""; }); }
   for (const k of ["netLfd", "netVor", "nnlL", "nnlV", "bruLfd", "bruVor"]) $(k).value = (abr[k] || {}).b || "";
@@ -280,7 +286,7 @@ function buildHist() {
     const ev = evalMonth(k); const rows = ev ? ev.rows : [];
     const c = s => rows.filter(r => r.status === s).length;
     const warn = ev ? ev.own.msgs.filter(m => m.lvl === "warn").length : 0;
-    return `<div class="hrow ${k === S.cur ? "cur" : ""}"><div class="t">Abrechnung ${abrName(k)}<small>Arbeitsmonat ${monthName(k)}${S.months[k].bz ? " · nur Dienste" : ""}${warn ? ` · ${warn} Hinweis${warn > 1 ? "e" : ""}` : ""}</small></div>
+    return `<div class="hrow ${k === S.cur ? "cur" : ""}"><div class="t">Abrechnung ${abrName(k)}<small>Arbeitsmonat ${monthName(k)}${bzOf(k) ? " · nur Dienste" : ""}${warn ? ` · ${warn} Hinweis${warn > 1 ? "e" : ""}` : ""}</small></div>
       <div class="cnt"><span class="v ok">${c("ok")} ✓</span><span class="v bad">${c("bad")} ✗</span><span class="v open">${c("open")} ?</span></div>
       <div class="btns">${k === S.cur ? `<span class="muted" style="font-size:.82rem">angezeigt</span>` : `<button type="button" class="sec small" data-open="${k}">Anzeigen</button>`}
       <button type="button" class="danger small" data-del="${k}">${delArm.has(k) ? "Wirklich löschen?" : "Löschen"}</button></div></div>`;
@@ -320,7 +326,7 @@ function render() {
   $("setShort").textContent = `${S.set.grp} · Stufe ${S.set.stf} · ${de(+S.set.woStd)} Std`;
   if (!has) { $("period").textContent = S.set.setupDone ? "Lade als Nächstes ein Vivendi-PDF (Abschnitt 1)." : ""; $("vivShort").textContent = ""; return; }
   const ev = evalMonth(S.cur); const { viv, own, rows } = ev;
-  const bz = !!S.months[S.cur].bz;
+  const bz = bzOf(S.cur);
   const okN = rows.filter(r => r.status === "ok").length, badN = rows.filter(r => r.status === "bad").length, openN = rows.filter(r => r.status === "open").length;
   let diff = 0; rows.forEach(r => { if (r.p.kind === "open") return; if (r.exp != null && r.aB != null) diff += r.aB - r.exp; else if (r.exp != null && r.status === "bad") diff -= r.exp; });
   diff = r2(diff);
@@ -497,7 +503,7 @@ async function onPhoto(e) {
     st.textContent = `${keys.length} Posten erkannt${r.passes > 1 ? ` (${r.passes} Lesedurchgänge)` : ""}. ` + (unsure.length ? `${unsure.length} davon unsicher, bitte mit dem Papier vergleichen und bei Bedarf korrigieren.` : "Alle Werte sind durch Rechnung oder Summen bestätigt.");
     // Posten, die laut Vivendi zu erwarten wären, aber nicht gelesen wurden
     let missing = [];
-    try { const ev = !ocrTarget.pending && ocrTarget.key && S.months[ocrTarget.key] && !S.months[ocrTarget.key].bz ? evalMonth(ocrTarget.key) : null; if (ev) missing = ev.rows.filter(x => x.exp != null && x.exp > 0 && !r.abr[x.p.key] && OCR_ORDER.includes(x.p.key)).map(x => x.p.key); } catch (e) {}
+    try { const ev = !ocrTarget.pending && ocrTarget.key && S.months[ocrTarget.key] && !bzOf(ocrTarget.key) ? evalMonth(ocrTarget.key) : null; if (ev) missing = ev.rows.filter(x => x.exp != null && x.exp > 0 && !r.abr[x.p.key] && OCR_ORDER.includes(x.p.key)).map(x => x.p.key); } catch (e) {}
     missing.forEach(k => { r.abr[k] = { m: "", b: "", sure: false, missing: true }; });
     const shown = OCR_ORDER.filter(k => r.abr[k]);
     const c = r.check;
@@ -863,6 +869,9 @@ $("fbSend").addEventListener("click", async () => {
 
 // ---------- Neuigkeiten und Anleitung ----------
 const CHANGELOG = [
+  { v: "1.13.0", items: [
+    "Zeitguthaben bei Vollzeit: Die App erkennt jetzt auch die Vivendi-Lohnart „Üst. Ausz.VZ“ und rechnet mit dem Stundenentgelt.",
+    "Monate bis Mai 2026 (4-Wochen-Berechnungszeiträume) zählen automatisch nur für Dienste und werden nicht geprüft. Über den Haken unter „2 · Gehaltsmitteilung“ änderbar."] },
   { v: "1.12.0", items: [
     "Ganz unten: „Nach Updates suchen“ prüft sofort auf eine neue Version. Updates kommen jetzt auch auf dem iPhone an.",
     "Unter „Sicherung“: „App-Dateien neu laden“, falls ein Update einmal hängt. Deine Daten bleiben erhalten.",

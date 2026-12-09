@@ -372,12 +372,14 @@ const POSTEN = [
     rate: (t, g, s) => { const a = t.ue[g]; return a ? a[Math.min(s.stf, a.length) - 1] : null; }, rateTxt: (t, g, s) => `15 %, Tabelle 1b Stufe ${Math.min(s.stf, (t.ue[g] || []).length)}` },
   { key: "url", label: "Urlaubsaufschlag", code: "JLL Url.-Aufschlag", kind: "calc", viv: ["U"], own: "urlaub", unit: "Tage", rate: (t, g, s, v) => urlRateOf(v), rateTxt: (t, g, s, v) => urlRateTxt(v) },
   { key: "krank", label: "Krankheitsaufschlag", code: "JLL Krk.-Aufschlag", kind: "calc", viv: [], own: "krank", unit: "Tage", rate: (t, g, s, v) => urlRateOf(v), rateTxt: (t, g, s, v) => urlRateTxt(v) },
-  { key: "zg", label: "Zeitguthaben", code: "JEE Zeitguthaben", kind: "calc", viv: ["Üst. Ausz.TZ"], unit: "Std",
-    rate: (t, g, s, v) => zgRate(t, g, s, v), rateTxt: () => "(Entgelt + Kinderzulage + Schichtzulage × TZ) ÷ (4,348 × Std/Woche), aus 2 Abrechnungen abgeleitet" }
+  { key: "zg", label: "Zeitguthaben", code: "JEE Zeitguthaben", kind: "calc", viv: ["Üst. Ausz.TZ", "Üst. Ausz.VZ"], unit: "Std",
+    rate: (t, g, s, v) => zgRate(t, g, s, v), rateTxt: (t, g, s) => (s.woStd || VOLLZEIT) >= VOLLZEIT ? "Stundenentgelt Tabelle 1a, Vollzeit" : "(Entgelt + Kinderzulage + Schichtzulage × TZ) ÷ (4,348 × Std/Woche), aus 2 Abrechnungen abgeleitet" }
 ];
 // Stundensatz für ausgezahltes Zeitguthaben (§ 22 Abs. 6). Aus den Abrechnungen Aug. und Okt. 2026 abgeleitet:
 // Die Schichtzulage geht dort nochmals mit dem Teilzeitfaktor ein.
 function zgRate(t, g, s, v) {
+  // Vollzeit: ausgezahlte Mehrarbeit („Üst. Ausz.VZ“) mit dem Stundenentgelt (geprüft an einer A-III-Abrechnung: 4,95 Std × 59,03 €)
+  if ((s.woStd || VOLLZEIT) >= VOLLZEIT) return t.std[g] ? t.std[g].std : null;
   const tz = (s.woStd || VOLLZEIT) / VOLLZEIT, e = t.monat[g] ? t.monat[g][s.stf - 1] : null; if (e == null) return null;
   const k = byDate(KINDER, v.jahr, v.monat), sz = byDate(SCHICHT, v.jahr, v.monat);
   const szB = sz && s.schicht !== "0" ? Math.max(50, sz[s.schicht] * tz) : 0;
