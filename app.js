@@ -1,6 +1,6 @@
 // Abrechnungscheck – Oberfläche, Speicher, Einrichtung, Netto, Tarif-Editor, Fotoerkennung
 "use strict";
-const APP_VERSION = "1.14.1";
+const APP_VERSION = "1.14.2";
 const KEY = "abrcheck.app.v1";
 
 const DEF_SET = {
@@ -82,7 +82,7 @@ function baseOf(k) {
   if (hb != null && hb !== "") r = { v: num(hb), src: "Startwert" };
   else if (S.months[k]) {
     const ev = evalMonth(k);
-    if (ev && ev.viv.jahr) { let sum = 0, est = bzOf(k); ev.all.forEach(x => { if (BASE_EXCL.has(x.p.key)) return; const v = x.aB != null ? x.aB : x.exp; if (v == null) return; if (x.aB == null) est = true; sum += v; }); r = { v: r2(sum), src: est ? "Schätzung" : "Abrechnung", est }; }
+    if (ev && ev.viv.jahr) { let sum = 0, est = bzOf(k) && !Object.values(S.months[k].abr || {}).some(x => x && num(x.b) != null); ev.all.forEach(x => { if (BASE_EXCL.has(x.p.key)) return; const v = x.aB != null ? x.aB : x.exp; if (v == null) return; if (x.aB == null) est = true; sum += v; }); r = { v: r2(sum), src: est ? "Schätzung" : "Abrechnung", est }; }
   }
   return memo.base[k] = r;
 }
@@ -894,6 +894,10 @@ $("fbSend").addEventListener("click", async () => {
 
 // ---------- Neuigkeiten und Anleitung ----------
 const CHANGELOG = [
+  { v: "1.14.2", items: [
+    "Fotoerkennung: Passt die linke Spalte nicht aufs Blatt und geht oben rechts weiter, werden diese Posten und Stunden jetzt mitgelesen (z. B. Urlaubsaufschlag, BD-Zuschlag).",
+    "„Url1.-Aufschlag“ wird als Urlaubsaufschlag erkannt.",
+    "Monate bis Mai 2026 gelten nicht mehr automatisch als „teils geschätzt“, wenn ihre Abrechnung fotografiert ist."] },
   { v: "1.14.1", items: [
     "Fotoerkennung: schief oder gewölbt fotografierte Abrechnungen werden besser gelesen, „Nachtarbeit“ wird erkannt.",
     "Privat Versicherte: Der Schnellstart übernimmt den PKV-Zuschuss vom Foto. Den Basisanteil der PKV und den Kinderfreibetrag bitte in den Einstellungen prüfen.",

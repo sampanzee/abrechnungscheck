@@ -23,7 +23,7 @@
     { key: "vtz", re: /vertret/i, col: "vor" },
     { key: "nef", re: /einsatz|rettungsd/i, col: "vor", sum: true },
     { key: "krank", re: /kr[kc]\.?\s*-?\s*au|krank.*auf/i, col: "vor" },
-    { key: "url", re: /ur[il1]\.?\s*-?\s*au|au\s*-?\s*s?chlag/i, col: "vor" },
+    { key: "url", re: /ur[il1]{1,2}\.?\s*-?\s*au|au\s*-?\s*s?chlag/i, col: "vor" },
     { key: "zukSZ", re: /Zu[kK]\W*SZ/i, col: "vor" },
     { key: "zuk", re: /v[eo]rst\W*Z\s*u\s*k|ind\W*verst/i, col: "both" },
     { key: "gwv", re: /\bGWV\b|geldw/i, col: "lfd" },
@@ -78,9 +78,9 @@
     return m ? { rate: num(m[1].replace(".", ",")), q: num(m[2].replace(".", ",")) } : null;
   }
   const pctOf = l => { const m = lineText(l).match(/[*x×]\s*(\d{2,3}[.,]\d{2})\s*%/); return m ? num(m[1].replace(".", ",")) : null; };
-  function parseLeft(lines) {
+  function parseLeft(lines, colsIn) {
     lines = regroup(lines);
-    const cols = columns(lines.filter(l => ITEMS.some(x => x.re.test(lineText(l))))), res = {}, raw = [];
+    const cols = colsIn || columns(lines.filter(l => ITEMS.some(x => x.re.test(lineText(l))))), res = {}, raw = [];
     const naSeen = [];
     for (let i = 0; i < lines.length; i++) {
       const t = lineText(lines[i]);
@@ -114,7 +114,7 @@
         else if (Math.abs(a.v - calc) > 0.02) { alt = calc; a.col = "vor"; }
         else ok = true;
       }
-      raw.push({ key: it.key, text: t, am, q, calc });
+      raw.push({ key: it.key, text: t, am, q, calc, multi: !!it.multi });
       const put = (key, a, qq) => {
         const cur = res[key] || {};
         cur.n = (cur.n || 0) + 1; cur.ok = (cur.ok == null ? true : cur.ok) && ok; if (alt != null) cur.alt = (it.sum && cur.alt != null ? cur.alt : (cur.b || 0)) + alt; else if (cur.alt != null) cur.alt += a.v;
@@ -235,7 +235,36 @@
     Object.keys(P).forEach(k => { if (P[k] == null || Number.isNaN(P[k])) delete P[k]; });
     return P;
   }
-  function parse(leftLines, rightLines) { const L = parseLeft(leftLines), R = parseRight(rightLines); return Object.assign(toAbr(L, R), { raw: L.raw, monatKey: R.monatKey || null, monat: R.monat || null, profil: parseProfile(leftLines, rightLines) }); }
+  // Umbruch: passt die linke Spalte nicht aufs Blatt, geht sie oben rechts weiter (bis „Summe Gesamtbrutto“)
+  function continuation(L, rightLines) {
+    const rl = regroup(rightLines), iS = rl.findIndex(l => /summe\s*ges|gesa?n?mtbrut/i.test(lineText(l)));
+    if (iS <= 0) return;
+    const cont = rl.slice(0, iS), fi = cont.findIndex(l => ITEMS.some(x => x.re.test(lineText(l))));
+    const head = fi < 0 ? cont : cont.slice(0, fi), last = L.raw[L.raw.length - 1];
+    // „Satz × Menge“ oben rechts gehört zum letzten Posten links, wenn dort keine Menge steht
+    if (last && last.q == null && !last.multi && L.res[last.key]) {
+      for (let k = 0; k < head.length; k++) {
+        const v = qtyOf(head[k]); if (!v) continue;
+        let pct = pctOf(head[k]); if (pct == null && k + 1 < head.length) pct = pctOf(head[k + 1]);
+        const calc = Math.round(v.rate * v.q * (pct != null ? pct / 100 : 1) * 100) / 100, cur = L.res[last.key];
+        cur.m = v.q; cur.satz = v.rate; cur.satzPct = pct;
+        const b = cur.b != null ? cur.b : cur.lfd;
+        if (b == null) cur.b = calc; else if (Math.abs(b - calc) <= 0.02) cur.ok = true; else cur.alt = calc;
+        last.q = v.q; last.calc = calc; break;
+      }
+    }
+    if (fi >= 0) {
+      const C = parseLeft(cont.slice(fi), columns(rl));
+      for (const [k, v] of Object.entries(C.res)) {
+        if (C.res[k].guessed) continue;
+        if (!L.res[k]) { L.res[k] = v; continue; }
+        const cur = L.res[k]; // gleicher Posten auf beiden Seiten: addieren
+        if (v.b != null) cur.b = (cur.b || 0) + v.b; if (v.lfd != null) cur.lfd = (cur.lfd || 0) + v.lfd; if (v.m != null) cur.m = (cur.m || 0) + v.m; cur.ok = cur.ok && v.ok;
+      }
+      L.raw.push(...C.raw);
+    }
+  }
+  function parse(leftLines, rightLines) { const L = parseLeft(leftLines), R = parseRight(rightLines); continuation(L, rightLines); return Object.assign(toAbr(L, R), { raw: L.raw, monatKey: R.monatKey || null, monat: R.monat || null, profil: parseProfile(leftLines, rightLines) }); }
   // Mehrere Lesedurchgänge zusammenführen: bestätigte Werte (Satz × Menge, Summen) zuerst, sonst Mehrheit.
   // "sure": bestätigt oder in zwei Durchgängen gleich gelesen.
   function combine(results) {
