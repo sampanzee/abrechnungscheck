@@ -1,6 +1,6 @@
 // Abrechnungscheck – Oberfläche, Speicher, Einrichtung, Netto, Tarif-Editor, Fotoerkennung
 "use strict";
-const APP_VERSION = "1.14.2";
+const APP_VERSION = "1.14.3";
 const KEY = "abrcheck.app.v1";
 
 const DEF_SET = {
@@ -894,6 +894,9 @@ $("fbSend").addEventListener("click", async () => {
 
 // ---------- Neuigkeiten und Anleitung ----------
 const CHANGELOG = [
+  { v: "1.14.3", items: [
+    "Freizeitausgleich nach Bereitschaft wird jetzt auch erkannt, wenn danach noch eine Besprechung gestempelt ist oder wenn er ohne Stunden eingetragen ist.",
+    "Besprechungen an einem Tag mit Freizeitausgleich zählen als Arbeitszeit, auch für Zuschläge."] },
   { v: "1.14.2", items: [
     "Fotoerkennung: Passt die linke Spalte nicht aufs Blatt und geht oben rechts weiter, werden diese Posten und Stunden jetzt mitgelesen (z. B. Urlaubsaufschlag, BD-Zuschlag).",
     "„Url1.-Aufschlag“ wird als Urlaubsaufschlag erkannt.",

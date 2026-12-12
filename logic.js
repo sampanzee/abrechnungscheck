@@ -166,6 +166,8 @@ function parseVivendi(text) {
       const vivExtra = typ === "bereit" && /\+\s*10\s*%\s*Punkte/i.test(label);
       return { s: x.s, e: x.e, pause: x.pause, label, typ, stufe, vivExtra };
     }).filter(x => x.s !== x.e);
+    // FNB ohne Aufgabentext (z. B. wenn danach noch eine Besprechung gestempelt ist): erster Abschnitt ist der Freizeitausgleich
+    if (/^FNB\*?$/.test(ist) && !segs.some(x => x.typ === "fnb")) { const f = segs.find(x => x.typ === "arbeit"); if (f) f.typ = "fnb"; }
     const vz = (block.match(/\bVZ\s*(?:\d+\s*[a-z]?|RB)\b/g) || []).map(x => x.replace(/\s+/g, " "));
     out.tage.push({ date: Date.UTC(p.y, p.m - 1, p.d), wd: p.wd, ist, segs, vz });
   });
@@ -194,7 +196,7 @@ function dayKind(tag, codes) {
   if (/^(UD|UA)$/.test(tag.ist)) return "urlaub";
   if (/^(BUD|BUA|DBA|DBD|JD|JA|SU|ELD|ELA|FBG|FBU|BS|MUS|BVD|BVA|ETZ|ROE|UEF|uF|US|PFKZ|PFLZ)$/.test(tag.ist)) return "abwesend";
   if (has("bereit")) return "bd";
-  if (/^FFB/.test(tag.ist)) return "fnb";
+  if (/^FFB/.test(tag.ist) || /^FNB\*?$/.test(tag.ist)) return "fnb";
   if (!tag.segs.length && /^FZA/.test(tag.ist)) return "fza";
   for (const t of ["fnb","fza","urlaub","krank","frei"]) if (has(t)) return t;
   if (has("arbeit")) return "dienst";
@@ -245,7 +247,9 @@ function nachzaehlen(viv, set, codes, prevViv, nextViv, ctx) {
     if (kind === "urlaub") res.urlaub++;
     if (kind === "krank" && tag.segs.length) res.krank++;
     if (kind === "krank_ohne") (res.ohneEntgelt = res.ohneEntgelt || []).push(`${tag.ist} am ${wdOf(tag.date)} ${dm(tag.date)}`);
-    tag.fnbH = kind === "fnb" ? (sumH("fnb") || sumH("arbeit") || set.tagStd || 0) : 0;
+    const fnbCode = /^FNB\*?$/.test(tag.ist);
+    tag.fnbH = kind === "fnb" ? (sumH("fnb") || (fnbCode ? 0 : (sumH("arbeit") || set.tagStd || 0))) : 0;
+    if (kind === "fnb" && fnbCode && !tag.fnbH) res.msgs.push({ lvl: "info", t: `${tag.ist} am ${wdOf(tag.date)} ${dm(tag.date)} ist ohne Stunden eingetragen (0,00). Der Freizeitausgleich ist da, Vivendi schreibt dafür aber keine Zeit gut.` });
     // Ausgleichstage: Intensiv-Wochenenddienste werden später mit freien Tagen (ESF/FZA) ausgeglichen
     const wtag = new Date(tag.date).getUTCDay();
     const auto = (/^BD(9|11)\*?$/.test(tag.ist) && wtag === 6) || (tag.ist === "F3" && (wtag === 0 || wtag === 6 || isFeiertag(tag.date)));
@@ -262,7 +266,7 @@ function nachzaehlen(viv, set, codes, prevViv, nextViv, ctx) {
           bd.na2 += ov(sg.a, sg.b, k * 1440 + 120, k * 1440 + 360) / 60;
           if (k >= 0 && isZuschlagFeiertag(tag.date + k * D)) bd.ftH += ov(sg.a, sg.b, k * 1440, (k + 1) * 1440) / 60;
         }
-      } else if (sg.typ === "arbeit" && !OHNE_ZUSCHLAG.includes(kind)) {
+      } else if (sg.typ === "arbeit" && (!OHNE_ZUSCHLAG.includes(kind) || (kind === "fnb" && fnbCode))) {
         // Minutengenau: nur der höchste Zuschlag aus Sonntag/Feiertag/Nacht, 24./31.12. ab 6 Uhr zusätzlich
         for (let m = sg.a; m < sg.b; m++) {
           const day = tag.date + Math.floor(m / 1440) * D, tod = ((m % 1440) + 1440) % 1440;
