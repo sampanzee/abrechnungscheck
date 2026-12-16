@@ -1,6 +1,6 @@
 // Abrechnungscheck – Oberfläche, Speicher, Einrichtung, Netto, Tarif-Editor, Fotoerkennung
 "use strict";
-const APP_VERSION = "1.14.3";
+const APP_VERSION = "1.15.0";
 const KEY = "abrcheck.app.v1";
 
 const DEF_SET = {
@@ -397,6 +397,21 @@ function render() {
   const msgs = own.msgs.slice(); if (!saveOk) msgs.unshift({ lvl: "warn", t: "Speichern ist in diesem Browser nicht möglich. Die Daten gehen beim Schließen verloren." });
   $("warnings").innerHTML = msgs.map(m => `<div class="msg ${m.lvl}">${esc(m.t)}</div>`).join("");
   $("warnings").hidden = !msgs.length;
+  // Rettungsdienst: Eingabe oben, nur wenn im Monat NEF- oder ITW-Dienste stehen
+  {
+    const NEFK = { NEF1: "nef1", "NEF1*": "nef1", NEF3: "nef3", ITW: "itw" }, days = {};
+    (viv.tage || []).forEach(t => { const k = NEFK[t.ist]; if (k) (days[k] = days[k] || []).push(dm(t.date)); });
+    const e = einsaetzeOf(S.cur), show = Object.keys(days).length > 0 || Object.keys(e).length > 0;
+    const box = $("nefBox"), slot = $("nefSlot");
+    if (box.parentNode !== slot) slot.appendChild(box);
+    slot.hidden = !show;
+    document.querySelectorAll("[data-einlbl]").forEach(l => { const k = l.dataset.einlbl; l.hidden = !(days[k] || e[k] != null); });
+    const names = { nef1: "NEF 1/NEF 1*", nef3: "NEF 3", itw: "ITW" };
+    const fehlt = Object.keys(days).filter(k => e[k] == null);
+    box.classList.toggle("todo", !nefSammelnOf(S.cur) && fehlt.length > 0);
+    $("nefDays").textContent = (Object.keys(days).length ? Object.entries(days).map(([k, d]) => `${names[k]} am ${d.join(", ")}`).join(" · ") + " – " : "") +
+      (fehlt.length && !nefSammelnOf(S.cur) ? "Bitte die Zahl der Einsätze eintragen, auch eine 0, wenn ihr nicht ausgerückt seid." : "Aus deinen Einsatzformularen. Eine 0 heißt: Dienst ohne Ausrücken.");
+  }
 
   const chip = { ok: "geprüft", bad: "weicht ab", open: "ungeprüft" };
   $("result").innerHTML = bz ? `<div class="row open"><div class="lbl">Dieser Monat zählt nur für Dienste, Nachtstunden und die BD-Regeln. Die Gehaltsmitteilung wird nicht geprüft (Einstellung in Abschnitt 2).</div></div>` : rows.length ? rows.map(r => {
@@ -894,6 +909,9 @@ $("fbSend").addEventListener("click", async () => {
 
 // ---------- Neuigkeiten und Anleitung ----------
 const CHANGELOG = [
+  { v: "1.15.0", items: [
+    "NEF und ITW: Das Feld für die Einsätze steht jetzt oben bei den Meldungen und erscheint nur, wenn im Monat ein NEF- oder ITW-Dienst steht. Fehlt noch eine Zahl, ist es gelb markiert. Eine 0 gilt als eingetragen.",
+    "Freizeitausgleich nach Bereitschaft ohne gutgeschriebene Stunden wird jetzt rot als möglicher Fehler gemeldet."] },
   { v: "1.14.3", items: [
     "Freizeitausgleich nach Bereitschaft wird jetzt auch erkannt, wenn danach noch eine Besprechung gestempelt ist oder wenn er ohne Stunden eingetragen ist.",
     "Besprechungen an einem Tag mit Freizeitausgleich zählen als Arbeitszeit, auch für Zuschläge."] },

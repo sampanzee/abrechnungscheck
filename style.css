@@ -168,6 +168,8 @@ details.row > summary .lbl { min-width: 0; overflow-wrap: anywhere; hyphens: aut
 .quick > #ocrResult[hidden] { display: none; }
 .ocrlist { grid-template-columns: minmax(0, 1fr) 5.2em 6.4em; }
 .ocrlist input.num { width: 100%; min-width: 0; }
+#nefSlot .nefbox { margin-top: 8px; }
+.nefbox.todo { border-color: #c9a227; background: color-mix(in srgb, #c9a227 14%, transparent); }
 .nefbox { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .help-dlg details { border-top: 1px solid var(--line); padding-top: 8px; }
 .help-dlg details p { margin: 6px 0 0; font-size: 0.9rem; line-height: 1.45; }

@@ -249,7 +249,7 @@ function nachzaehlen(viv, set, codes, prevViv, nextViv, ctx) {
     if (kind === "krank_ohne") (res.ohneEntgelt = res.ohneEntgelt || []).push(`${tag.ist} am ${wdOf(tag.date)} ${dm(tag.date)}`);
     const fnbCode = /^FNB\*?$/.test(tag.ist);
     tag.fnbH = kind === "fnb" ? (sumH("fnb") || (fnbCode ? 0 : (sumH("arbeit") || set.tagStd || 0))) : 0;
-    if (kind === "fnb" && fnbCode && !tag.fnbH) res.msgs.push({ lvl: "info", t: `${tag.ist} am ${wdOf(tag.date)} ${dm(tag.date)} ist ohne Stunden eingetragen (0,00). Der Freizeitausgleich ist da, Vivendi schreibt dafür aber keine Zeit gut.` });
+    if (kind === "fnb" && fnbCode && !tag.fnbH) res.msgs.push({ lvl: "warn", t: `${tag.ist} am ${wdOf(tag.date)} ${dm(tag.date)} ist ohne Stunden eingetragen (0,00): Für den Freizeitausgleich schreibt Vivendi keine Zeit gut, dir fehlen vermutlich ${de(set.tagStd || 7.7)} Std auf dem Arbeitszeitkonto. Bitte bei der Dienstplanung nachfragen.` });
     // Ausgleichstage: Intensiv-Wochenenddienste werden später mit freien Tagen (ESF/FZA) ausgeglichen
     const wtag = new Date(tag.date).getUTCDay();
     const auto = (/^BD(9|11)\*?$/.test(tag.ist) && wtag === 6) || (tag.ist === "F3" && (wtag === 0 || wtag === 6 || isFeiertag(tag.date)));

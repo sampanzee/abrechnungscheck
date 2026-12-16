@@ -60,6 +60,7 @@
     <section class="summary" id="summary" aria-live="polite"></section>
     <section class="brutto" id="brutto"></section>
     <section class="notes" id="warnings"></section>
+    <section id="nefSlot" hidden></section>
     <section class="list" id="result"></section>
   </div>
 
@@ -93,11 +94,11 @@
       <label class="check" for="bzMonth"><input type="checkbox" id="bzMonth"> Nur Dienste zählen, Abrechnung nicht prüfen (z.&nbsp;B. Monate vor Juni 2026 mit 4-Wochen-Berechnungszeiträumen)</label>
       <div class="nefbox" id="nefBox">
         <b>Rettungsdienst-Einsätze in diesem Arbeitsmonat</b>
-        <span class="hint">Aus deinen Einsatzformularen. Leer lassen, wenn du keine hattest.</span>
+        <span class="hint" id="nefDays">Aus deinen Einsatzformularen. Auch eine 0 eintragen, wenn ein Dienst ohne Ausrücken war.</span>
         <div class="einsatzgrid">
-          <label class="f" for="ein-nef1">NEF 1<input id="ein-nef1" data-ein="nef1" class="num" inputmode="numeric" placeholder="0"></label>
-          <label class="f" for="ein-nef3">NEF 3<input id="ein-nef3" data-ein="nef3" class="num" inputmode="numeric" placeholder="0"></label>
-          <label class="f" for="ein-itw">ITW<input id="ein-itw" data-ein="itw" class="num" inputmode="numeric" placeholder="0"></label>
+          <label class="f" for="ein-nef1" data-einlbl="nef1">NEF 1<input id="ein-nef1" data-ein="nef1" class="num" inputmode="numeric" placeholder="0"></label>
+          <label class="f" for="ein-nef3" data-einlbl="nef3">NEF 3<input id="ein-nef3" data-ein="nef3" class="num" inputmode="numeric" placeholder="0"></label>
+          <label class="f" for="ein-itw" data-einlbl="itw">ITW<input id="ein-itw" data-ein="itw" class="num" inputmode="numeric" placeholder="0"></label>
         </div>
         <label class="check" for="nefSammeln"><input type="checkbox" id="nefSammeln"> NEF in diesem Monat nur zum Sammeln von Fahrten (kein Einsatzzuschlag, BD-Stunden zählen trotzdem)</label>
       </div>
